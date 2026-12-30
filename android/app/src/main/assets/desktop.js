@@ -1,1 +1,1 @@
-/* The Windows app replaces this file with its Bluetooth and Wi-Fi code. Android needs nothing here. */
+/* The Windows app has its own version of this file. Android needs nothing here: see device.js. */

@@ -1,0 +1,217 @@
+/*
+  STYLE.CSS
+  How everything looks.
+
+  A rule has two parts: WHICH things it is about, and HOW they should look.
+    #name     the one thing with id="name"
+    .name     everything with class="name"
+    button    every button
+*/
+
+/* ---------- Colors with names, so they are easy to change in one place ---------- */
+:root {
+  --background: #15171b;
+  --card: #1f2228;
+  --line: #343943;
+  --text: #eef0f3;
+  --soft-text: #a3abb8;
+  --accent: #ff6a00;           /* the program changes this to match color 1 */
+  --on-accent: #111;           /* text on top of the accent color */
+  --warning: #ff8d7d;
+  color-scheme: dark;
+}
+
+/* ---------- The basics ---------- */
+* {
+  box-sizing: border-box;      /* widths include the border, which makes sizes easier to predict */
+  -webkit-tap-highlight-color: transparent;
+}
+html, body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font: 16px/1.4 system-ui, Roboto, sans-serif;
+}
+body { user-select: none; -webkit-user-select: none; }
+main { max-width: 640px; margin: 0 auto; padding: 0 16px 40px; }
+h1 { font-size: 26px; font-weight: 650; margin: 28px 0 4px; }
+h2 { font-size: 15px; font-weight: 600; margin: 26px 0 10px; }
+p  { margin: 0 0 12px; color: var(--soft-text); font-size: 14px; }
+button, input, select { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* ---------- Building blocks used on every screen ---------- */
+.row { display: flex; gap: 10px; align-items: center; }      /* things next to each other */
+.grow { flex: 1; min-width: 0; }                              /* takes all the space that is left */
+.space-above { margin-top: 14px; }
+.label { font-weight: 600; font-size: 15px; }
+p.warning, .warning { color: var(--warning); }
+
+.button {
+  min-height: 46px;
+  padding: 0 18px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  font-weight: 550;
+}
+.button.main { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.button.wide { width: 100%; margin-top: 20px; }
+.button.small { min-height: 36px; padding: 0 12px; font-size: 14px; }
+.button.step { width: 52px; padding: 0; font-size: 22px; }
+.file-button { display: flex; align-items: center; justify-content: center; }
+
+.field {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  padding: 0 14px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#count { text-align: center; font-size: 20px; font-weight: 650; }
+
+progress { width: 100%; height: 8px; margin-bottom: 12px; accent-color: var(--accent); }
+
+/* A list of things to choose from */
+.list { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--card); }
+.list button {
+  display: block;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 14px;
+  text-align: left;
+  border-top: 1px solid var(--line);
+}
+.list button:first-child { border-top: 0; }
+.list small { display: block; color: var(--soft-text); font-size: 13px; }
+
+/* The turning circle that means "busy" */
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--line);
+  border-top-color: var(--text);
+  border-radius: 50%;
+  animation: turn 1s linear infinite;
+}
+@keyframes turn { to { transform: rotate(1turn); } }
+
+/* An on/off switch: a rounded bar with a white knob (the <i>) that slides */
+.switch { width: 64px; height: 36px; border-radius: 18px; background: var(--line); position: relative; flex: none; }
+.switch i { position: absolute; left: 4px; top: 4px; width: 28px; height: 28px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+.switch[aria-checked=true] { background: var(--accent); }
+.switch[aria-checked=true] i { left: 32px; }
+
+/* ---------- Top of the control screen ---------- */
+header { position: sticky; top: 0; z-index: 5; background: var(--background); padding-top: 12px; }
+#controller-name { font-size: 18px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#connection-type { font-size: 13px; color: var(--soft-text); }
+.tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--line); margin-top: 10px; }
+.tabs button { min-height: 44px; color: var(--soft-text); font-weight: 550; border-bottom: 3px solid transparent; }
+.tabs button[aria-selected=true] { color: var(--text); border-color: var(--accent); }
+
+/* ---------- Pattern and effect tiles ---------- */
+.tile-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tile-grid button {
+  background: var(--card);
+  border: 2px solid transparent;
+  border-radius: 12px;
+  padding: 10px;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 550;
+}
+.tile-grid i { display: block; height: 14px; border-radius: 7px; margin-bottom: 8px; background: #000; }
+.tile-grid button[aria-pressed=true] { border-color: var(--accent); }
+
+/* ---------- Sliders ---------- */
+.slider-box { margin-top: 20px; }
+.slider-box .row { justify-content: space-between; }
+.slider-box label { font-weight: 600; font-size: 15px; }
+.slider-box output { color: var(--soft-text); font-size: 14px; font-variant-numeric: tabular-nums; }
+input[type=range] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 40px;
+  margin: 0;
+  background: none;
+  touch-action: pan-y;         /* sideways drags move the slider, up and down still scrolls the page */
+}
+input[type=range]::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: var(--track, var(--line)); }
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -9px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--background);
+}
+.rainbow { --track: linear-gradient(90deg, red, #ff0, lime, cyan, blue, #f0f, red); }
+
+/* ---------- Choosing colors ---------- */
+.swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }
+.swatches button { aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--line); }
+.color-choice { display: flex; gap: 8px; margin-bottom: 12px; }
+.color-choice button {
+  flex: 1;
+  min-height: 46px;
+  border-radius: 12px;
+  border: 2px solid var(--line);
+  background: var(--card);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-weight: 550;
+  font-size: 14px;
+}
+.color-choice button[aria-pressed=true] { border-color: var(--text); }
+.color-choice i { width: 22px; height: 22px; border-radius: 50%; }
+
+/* ---------- Setup tab ---------- */
+.pin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 8px; }
+.pin-grid button { min-height: 44px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-weight: 550; }
+.pin-grid button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+#update-message { color: var(--text); }
+
+/* ---------- Picture tab ---------- */
+#stage { border-radius: 14px; overflow: hidden; background: #000; margin-top: 18px; touch-action: none; }
+#stage canvas { display: block; width: 100%; }
+.mode-buttons { display: flex; gap: 8px; margin: 16px 0; }
+.mode-buttons button { flex: 1; min-height: 44px; border-radius: 12px; background: var(--card); border: 2px solid transparent; font-weight: 550; font-size: 14px; }
+.mode-buttons button[aria-pressed=true] { border-color: var(--accent); }
+
+/* The buttons for the parts of the banner. They wrap to the next line when there are many. */
+.area-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.area-buttons button { min-height: 42px; padding: 0 14px; border-radius: 21px; background: var(--card); border: 2px solid var(--line); font-weight: 550; font-size: 14px; }
+.area-buttons button[aria-pressed=true] { border-color: var(--text); }
+
+/* ---------- Camera ---------- */
+#camera-screen { position: fixed; inset: 0; background: #000; z-index: 15; display: flex; flex-direction: column; }
+#camera-view { flex: 1; min-height: 0; position: relative; }
+#camera-view video, #camera-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#camera-bar { padding: 14px 16px 24px; background: var(--background); }
+#crop-canvas { touch-action: none; }
+#camera-bar p { color: var(--text); min-height: 42px; }
+#camera-choice { margin-bottom: 12px; }
+
+/* ---------- Sheets that slide up, and the short message ---------- */
+.sheet { position: fixed; inset: 0; background: #000a; display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+.sheet > * { background: var(--background); border-radius: 20px 20px 0 0; border-top: 1px solid var(--line); padding: 20px 16px 24px; width: 100%; max-width: 640px; }
+.sheet h2 { margin: 0 0 14px; font-size: 18px; }
+.sheet .field { margin-bottom: 12px; }
+#toast { position: fixed; left: 16px; right: 16px; bottom: 24px; margin: auto; max-width: 500px; background: #eef0f3; color: #15171b; border-radius: 12px; padding: 12px 16px; z-index: 20; font-size: 14px; }
+
+/* Some people get dizzy from motion and turn it off on their device */
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 4s; }
+  .switch i { transition: none; }
+}

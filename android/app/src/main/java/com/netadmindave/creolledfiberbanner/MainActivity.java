@@ -6,8 +6,8 @@ import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.os.Build;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
 import android.view.WindowManager;
@@ -23,220 +23,451 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import org.json.JSONObject;
 
-public final class MainActivity extends Activity implements Out {
-    /** The page's address. Nothing is fetched from it: requests are answered from the app's own files.
-     *  An https address is needed because the WebView only allows the camera on secure pages. */
-    private static final String HOST = "appassets.androidplatform.net";
-    private WebView web;
-    private PermissionRequest camRequest;
-    private ValueCallback<Uri[]> fileCallback;
-    private boolean picking;
-    private BleLink ble;
-    private WifiLink wifi;
-    private boolean viaWifi, loaded, scanWanted, askedToEnable;
+/**
+ * The Android app.
+ *
+ * THE IDEA
+ *   Everything you see is a web page, stored inside the app (the "assets" folder). This class shows that page in a
+ *   WebView, which is a web browser without buttons. The Windows app shows the same page, so we only had to
+ *   write it once.
+ *
+ *   A web page may not use Bluetooth or the network freely. This class does that for it:
+ *     - The page calls functions of the phone. They are in FunctionsForPage, at the bottom.
+ *     - The phone calls functions of the page, with callPage().
+ *   device.js is the page's side of this bridge, and lists all functions.
+ *
+ * THE OTHER FILES
+ *   BluetoothLink   talks to the controller over Bluetooth
+ *   WifiLink        talks to the controller over Wi-Fi
+ *   LinkListener    how those two report what happened
+ *   PasswordProof   shows that we know the password
+ *   GitHubFiles     downloads new versions
+ */
+public final class MainActivity extends Activity implements LinkListener {
 
-    @SuppressLint("SetJavaScriptEnabled")
-    @Override protected void onCreate(Bundle b) {
-        super.onCreate(b);
-        ble = new BleLink(getApplicationContext(), this);
+    // The page needs an address. It has to start with https, because a WebView only allows the camera on secure
+    // pages. Nothing is loaded from the internet: we answer every request with a file from the app.
+    private static final String PAGE_HOST = "appassets.androidplatform.net";
+
+    // When we ask Android something, we add a number. The answer has the same number.
+    private static final int ASK_BLUETOOTH_PERMISSION = 1;
+    private static final int ASK_BLUETOOTH_ON = 2;
+    private static final int ASK_CAMERA_PERMISSION = 3;
+    private static final int ASK_FOR_PICTURE = 4;
+
+    private WebView page;
+    private boolean pageLoaded = false;
+    private BluetoothLink bluetooth;
+    private WifiLink wifi;
+    private boolean usingWifi = false;                    // which of the two are we connected with?
+
+
+    // ---------- Starting and stopping ----------
+
+    @SuppressLint("SetJavaScriptEnabled")                 // it is our own page, so it may run programs
+    @Override protected void onCreate(Bundle savedState) {
+        super.onCreate(savedState);
+        bluetooth = new BluetoothLink(getApplicationContext(), this);
         wifi = new WifiLink(getApplicationContext(), this);
-        web = new WebView(this);
-        web.setBackgroundColor(0xFF15171B);
-        web.getSettings().setJavaScriptEnabled(true);
-        web.getSettings().setDomStorageEnabled(true);
-        web.getSettings().setTextZoom(100);
-        web.addJavascriptInterface(new Bridge(), "Native");
-        web.setWebViewClient(new WebViewClient() {
-            @Override public void onPageFinished(WebView v, String url) {
-                if (!loaded) { loaded = true; js("resume()"); }
-            }
-            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
-            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-                Uri u = r.getUrl();
-                String scheme = u.getScheme();
-                if ("blob".equals(scheme) || "data".equals(scheme)) return null;
-                String f = u.getLastPathSegment();
-                if (HOST.equals(u.getHost()) && ("index.html".equals(f) || "map.js".equals(f) || "updates.js".equals(f) || "desktop.js".equals(f) || "secure.js".equals(f))) {
-                    try {
-                        return new WebResourceResponse(f.endsWith(".js") ? "text/javascript" : "text/html", "utf-8", getAssets().open(f));
-                    } catch (IOException ignored) { }
-                }
-                return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", null, new ByteArrayInputStream(new byte[0]));
-            }
-        });
-        web.setWebChromeClient(new WebChromeClient() {
-            @Override public void onPermissionRequest(PermissionRequest r) {
-                boolean cameraOnly = r.getResources().length == 1
-                    && PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r.getResources()[0]);
-                if (!cameraOnly || !HOST.equals(r.getOrigin().getHost())) { r.deny(); return; }
-                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { r.grant(r.getResources()); return; }
-                camRequest = r;
-                requestPermissions(new String[]{Manifest.permission.CAMERA}, 3);
-            }
-            @Override public void onPermissionRequestCanceled(PermissionRequest r) { camRequest = null; }
-            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
-                if (fileCallback != null) fileCallback.onReceiveValue(null);
-                fileCallback = cb;
-                Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
-                try { picking = true; startActivityForResult(i, 4); }
-                catch (RuntimeException e) { picking = false; fileCallback = null; return false; }
-                return true;
-            }
-        });
-        setContentView(web);
-        web.loadUrl("https://" + HOST + "/index.html");
+
+        page = new WebView(this);
+        page.setBackgroundColor(0xFF15171B);              // the same dark gray as the page, so it does not flash
+        page.getSettings().setJavaScriptEnabled(true);
+        page.getSettings().setDomStorageEnabled(true);    // lets the page remember things
+        page.getSettings().setTextZoom(100);
+        page.addJavascriptInterface(new FunctionsForPage(), "Native");
+        page.setWebViewClient(new PageLoader());
+        page.setWebChromeClient(new PageHelper());
+        setContentView(page);
+        page.loadUrl("https://" + PAGE_HOST + "/index.html");
     }
 
-    @Override protected void onStart() { super.onStart(); if (loaded) js("resume()"); }
+    @Override protected void onStart() {
+        super.onStart();
+        callPage("appOpened");
+    }
 
-    /** Let go of the controller in the background, so another device can connect to it. */
+    // The app is no longer visible. Disconnect, so that another phone can connect.
     @Override protected void onStop() {
         super.onStop();
-        if (picking) return;      // only choosing a picture, so stay connected
-        stopAll();
-        js("paused()");
+        if (choosingPicture) return;                      // you will be right back
+        stopEverything();
+        callPage("appClosed");
     }
 
-    @Override protected void onDestroy() { stopAll(); web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() {
+        stopEverything();
+        page.destroy();
+        super.onDestroy();
+    }
 
-    private void stopAll() {
-        scanWanted = false;
-        if (granted()) { ble.stopScan(); ble.close(); }
-        wifi.stopScan();
+    private void stopEverything() {
+        stopSearch();
+        disconnect();
+    }
+
+    private void disconnect() {
+        if (hasBluetoothPermission()) bluetooth.close();
         wifi.close();
     }
 
+    // The page decides what "back" means. If there is nothing left to close, it answers false.
     @Override public void onBackPressed() {
-        web.evaluateJavascript("back()", new ValueCallback<String>() {
-            @Override public void onReceiveValue(String v) { if (!"true".equals(v)) finish(); }
+        page.evaluateJavascript("backPressed()", new ValueCallback<String>() {
+            @Override public void onReceiveValue(String answer) {
+                if (!"true".equals(answer)) finish();
+            }
         });
     }
 
-    // ---- permissions ----
-    private static String[] needed() {
-        return Build.VERSION.SDK_INT >= 31
-            ? new String[]{Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT}
-            : new String[]{Manifest.permission.ACCESS_FINE_LOCATION};
+
+    // ---------- Loading the page from the app's own files ----------
+
+    private final class PageLoader extends WebViewClient {
+
+        @Override public void onPageFinished(WebView view, String address) {
+            if (pageLoaded) return;
+            pageLoaded = true;
+            callPage("appOpened");
+        }
+
+        // The page may not go to another address
+        @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            return true;
+        }
+
+        // The page asks for a file. We answer it ourselves, so nothing ever comes from the internet.
+        @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            Uri address = request.getUrl();
+            boolean madeByPage = "blob".equals(address.getScheme()) || "data".equals(address.getScheme());
+            if (madeByPage) return null;                  // null means: handle it as usual
+
+            String fileName = address.getLastPathSegment();
+            if (PAGE_HOST.equals(address.getHost()) && fileName != null) {
+                try {
+                    return new WebResourceResponse(typeOf(fileName), "utf-8", getAssets().open(fileName));
+                } catch (IOException error) {
+                    // There is no such file, so continue below
+                }
+            }
+            ByteArrayInputStream nothing = new ByteArrayInputStream(new byte[0]);
+            return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", null, nothing);
+        }
+
+        private String typeOf(String fileName) {
+            if (fileName.endsWith(".html")) return "text/html";
+            if (fileName.endsWith(".css")) return "text/css";
+            if (fileName.endsWith(".js")) return "text/javascript";
+            return "text/plain";
+        }
     }
 
-    private boolean granted() {
-        for (String p : needed()) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false;
+
+    // ---------- The camera, and choosing a picture ----------
+
+    private PermissionRequest cameraRequest = null;       // the page waits for our answer
+    private ValueCallback<Uri[]> pictureRequest = null;   // the page waits for a picture
+    private boolean choosingPicture = false;
+
+    private final class PageHelper extends WebChromeClient {
+
+        // The page wants to use something. We only allow the camera.
+        @Override public void onPermissionRequest(PermissionRequest request) {
+            String[] wanted = request.getResources();
+            boolean onlyCamera = (wanted.length == 1 && PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(wanted[0]));
+            if (!onlyCamera || !PAGE_HOST.equals(request.getOrigin().getHost())) {
+                request.deny();
+            } else if (hasPermission(Manifest.permission.CAMERA)) {
+                request.grant(wanted);
+            } else {
+                cameraRequest = request;                  // first ask you, and answer the page later
+                requestPermissions(new String[] { Manifest.permission.CAMERA }, ASK_CAMERA_PERMISSION);
+            }
+        }
+
+        @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+            cameraRequest = null;
+        }
+
+        @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+            answerPictureRequest(null);                   // in case an older request is still open
+            pictureRequest = callback;
+            Intent choosePicture = new Intent(Intent.ACTION_GET_CONTENT);
+            choosePicture.addCategory(Intent.CATEGORY_OPENABLE);
+            choosePicture.setType("image/*");
+            try {
+                choosingPicture = true;
+                startActivityForResult(choosePicture, ASK_FOR_PICTURE);
+                return true;
+            } catch (RuntimeException error) {            // this phone has no app to choose pictures
+                choosingPicture = false;
+                pictureRequest = null;
+                return false;
+            }
+        }
+    }
+
+    private void answerPictureRequest(Uri picture) {
+        if (pictureRequest == null) return;
+        Uri[] answer = (picture == null) ? null : new Uri[] { picture };
+        pictureRequest.onReceiveValue(answer);
+        pictureRequest = null;
+    }
+
+    private void answerCameraRequest() {
+        if (cameraRequest == null) return;
+        if (hasPermission(Manifest.permission.CAMERA)) cameraRequest.grant(cameraRequest.getResources());
+        else cameraRequest.deny();
+        cameraRequest = null;
+    }
+
+
+    // ---------- Permission to use Bluetooth ----------
+
+    private boolean hasPermission(String permission) {
+        return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    // Before Android 12 (number 31), you needed the location permission to search for Bluetooth devices
+    private static String[] bluetoothPermissions() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            return new String[] { Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT };
+        }
+        return new String[] { Manifest.permission.ACCESS_FINE_LOCATION };
+    }
+
+    private boolean hasBluetoothPermission() {
+        for (String permission : bluetoothPermissions()) {
+            if (!hasPermission(permission)) return false;
+        }
         return true;
     }
 
-    private void scanBle(boolean mayAsk) {
-        if (!granted()) {
-            if (mayAsk) requestPermissions(needed(), 1);
-            else js("btProblem('Allow Nearby devices (Location on older phones) for this app in Android settings to use Bluetooth.')");
+
+    // ---------- Searching for controllers ----------
+
+    private boolean searching = false;
+    private boolean askedToTurnOn = false;                // only ask this once, or it gets annoying
+
+    private void startSearch() {
+        searching = true;
+        wifi.startSearch();
+        if (hasBluetoothPermission()) searchWithBluetooth();
+        else requestPermissions(bluetoothPermissions(), ASK_BLUETOOTH_PERMISSION);
+    }
+
+    private void searchWithBluetooth() {
+        if (!hasBluetoothPermission()) {
+            callPage("bluetoothProblem", "Allow Nearby devices (Location on older phones) for this app in Android settings to use Bluetooth.");
             return;
         }
-        if (!ble.enabled()) {
-            js("btProblem('Bluetooth is off. Turn it on to find controllers that are not on Wi-Fi yet.')");
-            if (!askedToEnable) {
-                askedToEnable = true;
-                try { startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), 2); }
-                catch (RuntimeException ignored) { }   // no Bluetooth on this device
+        if (!bluetooth.isSwitchedOn()) {
+            callPage("bluetoothProblem", "Bluetooth is off. Turn it on to find controllers that are not on Wi-Fi yet.");
+            askToTurnOnBluetooth();
+            return;
+        }
+        callPage("bluetoothProblem", "");
+        bluetooth.startSearch();
+    }
+
+    private void askToTurnOnBluetooth() {
+        if (askedToTurnOn) return;
+        askedToTurnOn = true;
+        try {
+            startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), ASK_BLUETOOTH_ON);
+        } catch (RuntimeException error) {
+            // this device has no Bluetooth
+        }
+    }
+
+    private void stopSearch() {
+        searching = false;
+        if (hasBluetoothPermission()) bluetooth.stopSearch();
+        wifi.stopSearch();
+    }
+
+
+    // ---------- Android's answers ----------
+
+    @Override public void onRequestPermissionsResult(int question, String[] permissions, int[] results) {
+        if (question == ASK_CAMERA_PERMISSION) answerCameraRequest();
+        if (question == ASK_BLUETOOTH_PERMISSION && searching) searchWithBluetooth();
+    }
+
+    @Override protected void onActivityResult(int question, int result, Intent data) {
+        boolean ok = (result == RESULT_OK);
+        if (question == ASK_BLUETOOTH_ON && ok && searching) searchWithBluetooth();
+        if (question == ASK_FOR_PICTURE) {
+            choosingPicture = false;
+            answerPictureRequest(ok && data != null ? data.getData() : null);
+        }
+    }
+
+
+    // ---------- From the phone to the page ----------
+
+    /**
+     * Calls a JavaScript function in the page.
+     * For example, callPage("linkChanged", "up", "") runs: linkChanged("up", "")
+     */
+    private void callPage(final String function, final Object... values) {
+        runOnUiThread(new Runnable() {                    // a WebView may only be used on the main thread
+            @Override public void run() {
+                if (!pageLoaded) return;
+                StringBuilder code = new StringBuilder(function + "(");
+                for (int i = 0; i < values.length; i++) {
+                    if (i > 0) code.append(", ");
+                    // Texts need quotes around them. JSONObject.quote also takes care of quotes INSIDE the text.
+                    // Without that, a controller with a strange name could run its own code in our page.
+                    if (values[i] instanceof String) code.append(JSONObject.quote((String) values[i]));
+                    else code.append(values[i]);
+                }
+                code.append(")");
+                page.evaluateJavascript(code.toString(), null);
             }
-            return;
-        }
-        js("btProblem('')");
-        ble.startScan();
+        });
     }
 
-    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
-        if (code == 3) {
-            PermissionRequest q = camRequest;
-            camRequest = null;
-            if (q == null) return;
-            if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) q.grant(q.getResources()); else q.deny();
-        } else if (scanWanted) scanBle(false);
+    @Override public void onControllerFound(String kind, String id, String name, int signal) {
+        callPage("controllerFound", kind, id, name, signal);
     }
 
-    @Override protected void onActivityResult(int code, int result, Intent d) {
-        if (code == 4) {
-            picking = false;
-            Uri u = result == RESULT_OK && d != null ? d.getData() : null;
-            if (fileCallback != null) fileCallback.onReceiveValue(u == null ? null : new Uri[]{u});
-            fileCallback = null;
-        }
-        if (code == 2 && result == RESULT_OK && scanWanted) scanBle(false);
+    @Override public void onLinkChanged(String state, String message) {
+        callPage("linkChanged", state, message);
     }
 
-    // ---- page -> phone ----
-    private final class Bridge {
-        @JavascriptInterface public void startScan() { runOnUiThread(new Runnable() { @Override public void run() {
-            scanWanted = true; wifi.startScan(); scanBle(true); } }); }
+    @Override public void onTextArrived(String what, String text) {
+        callPage("textArrived", what, text);
+    }
 
-        @JavascriptInterface public void stopScan() { runOnUiThread(new Runnable() { @Override public void run() { endScan(); } }); }
+    @Override public void onMessageSent(boolean ok) {
+        callPage("messageSent", ok);
+    }
 
-        @JavascriptInterface public void connect(final String kind, final String id) {
-            runOnUiThread(new Runnable() { @Override public void run() {
-                endScan();
-                viaWifi = "wifi".equals(kind);
-                if (granted()) ble.close();
-                wifi.close();
-                if (viaWifi) wifi.connect(id);
-                else if (granted()) ble.connect(id);
-                else link("down", "Bluetooth permission is missing.");
-            } });
-        }
 
-        @JavascriptInterface public void disconnect() { runOnUiThread(new Runnable() { @Override public void run() {
-            if (granted()) ble.close(); wifi.close(); } }); }
+    // ---------- From the page to the phone ----------
 
-        @JavascriptInterface public void send(final String cmd) { runOnUiThread(new Runnable() { @Override public void run() {
-            if (viaWifi) wifi.send(cmd); else ble.send(cmd); } }); }
-
-        @JavascriptInterface public void sendData(final String b64) { runOnUiThread(new Runnable() { @Override public void run() {
-            if (viaWifi) wifi.sendData(b64); else ble.sendData(Base64.decode(b64, Base64.DEFAULT)); } }); }
-
-        @JavascriptInterface public void keepAwake(final boolean on) { runOnUiThread(new Runnable() { @Override public void run() {
-            if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); } }); }
-
-        @JavascriptInterface public void login(final String key) { runOnUiThread(new Runnable() { @Override public void run() {
-            if (viaWifi) wifi.login(key); else ble.login(key); } }); }
+    /**
+     * The page can call these functions, for example Native.send("pat=4").
+     *
+     * It calls them on a thread of its own. That is why almost every one of them does its work inside
+     * runOnUiThread: this passes the work on to the main thread.
+     */
+    private final class FunctionsForPage {
 
         @JavascriptInterface public int appBuild() {
-            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; }
-            catch (PackageManager.NameNotFoundException e) { return 0; }
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            } catch (PackageManager.NameNotFoundException error) {
+                return 0;
+            }
         }
 
-        @JavascriptInterface public void fetch(final int id, final String path) {
-            new Thread(new Runnable() { @Override public void run() {
-                final String data = Releases.fetch(path);
-                runOnUiThread(new Runnable() { @Override public void run() { js("onFetch(" + id + "," + q(data) + ")"); } });
-            } }).start();
+        @JavascriptInterface public void startScan() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { startSearch(); }
+            });
         }
 
-        /** Opens a release download in the browser, which then offers to install it. */
-        @JavascriptInterface public void openRelease(final String path) { runOnUiThread(new Runnable() { @Override public void run() {
-            if (!Releases.allowed(path)) return;
-            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Releases.BASE + path))); }
-            catch (RuntimeException e) { js("toast('No browser was found to open the download.')"); }
-        } }); }
+        @JavascriptInterface public void stopScan() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { stopSearch(); }
+            });
+        }
 
-        @JavascriptInterface public void readMap() { runOnUiThread(new Runnable() { @Override public void run() {
-            if (viaWifi) wifi.readMap(); else ble.readMap(); } }); }
+        @JavascriptInterface public void connect(final String kind, final String id) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    stopEverything();
+                    usingWifi = "wifi".equals(kind);
+                    if (usingWifi) wifi.connect(id);
+                    else if (hasBluetoothPermission()) bluetooth.connect(id);
+                    else onLinkChanged("down", "Bluetooth permission is missing.");
+                }
+            });
+        }
 
-        @JavascriptInterface public void readNets() { runOnUiThread(new Runnable() { @Override public void run() { ble.readNets(); } }); }
-    }
+        @JavascriptInterface public void login(final String key) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (usingWifi) wifi.login(key);
+                    else bluetooth.login(key);
+                }
+            });
+        }
 
-    private void endScan() {
-        scanWanted = false;
-        if (granted()) ble.stopScan();
-        wifi.stopScan();
-    }
+        @JavascriptInterface public void disconnect() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { MainActivity.this.disconnect(); }
+            });
+        }
 
-    // ---- phone -> page ----
-    private void js(String code) { if (loaded) web.evaluateJavascript(code, null); }
-    private static String q(String s) { return JSONObject.quote(s == null ? "" : s); }
+        @JavascriptInterface public void send(final String command) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (usingWifi) wifi.send(command);
+                    else bluetooth.send(command);
+                }
+            });
+        }
 
-    @Override public void text(String what, String v) { js("onText(" + q(what) + "," + q(v) + ")"); }
-    @Override public void link(String s, String m) { js("onLink(" + q(s) + "," + q(m) + ")"); }
-    @Override public void sent(boolean ok) { js("onSent(" + ok + ")"); }
-    @Override public void found(final String kind, final String id, final String name, final int rssi) {
-        runOnUiThread(new Runnable() { @Override public void run() {
-            js("onFound(" + q(kind) + "," + q(id) + "," + q(name) + "," + rssi + ")"); } });
+        @JavascriptInterface public void sendData(final String base64) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (usingWifi) wifi.sendData(base64);
+                    else bluetooth.sendData(Base64.decode(base64, Base64.DEFAULT));
+                }
+            });
+        }
+
+        @JavascriptInterface public void readMap() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (usingWifi) wifi.readMap();
+                    else bluetooth.readMap();
+                }
+            });
+        }
+
+        // Only needed over Bluetooth: if you are connected over Wi-Fi, you already have a network
+        @JavascriptInterface public void readNets() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { bluetooth.readNetworks(); }
+            });
+        }
+
+        // While mapping, the screen must stay on
+        @JavascriptInterface public void keepAwake(final boolean on) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+            });
+        }
+
+        // Downloads a file. That takes a while, so it gets its own thread. "number" tells the page which file it is.
+        @JavascriptInterface public void fetch(final int number, final String path) {
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    String base64 = GitHubFiles.download(path);
+                    callPage("downloadFinished", number, base64);
+                }
+            }).start();
+        }
+
+        // Opens a download in the web browser, which then offers to install it
+        @JavascriptInterface public void openRelease(final String path) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (!GitHubFiles.isAllowed(path)) return;
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(GitHubFiles.RELEASES + path)));
+                    } catch (RuntimeException error) {
+                        callPage("showToast", "No browser was found to open the download.");
+                    }
+                }
+            });
+        }
     }
 }

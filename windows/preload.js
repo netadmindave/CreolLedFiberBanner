@@ -1,14 +1,30 @@
 'use strict';
-const {contextBridge, ipcRenderer} = require('electron');
+/*
+  PRELOAD.JS
+  The door between the page and main.js.
+
+  For safety, the page cannot touch the PC: it has no access to files, programs or the network.
+  This file gives the page a short list of functions, under the name "Host". Each one sends a message to
+  main.js, which does the work and answers. Anything that is not on this list is impossible for the page.
+*/
+const { contextBridge, ipcRenderer } = require('electron');
+
 contextBridge.exposeInMainWorld('Host', {
-  build: ipcRenderer.sendSync('build'),
-  http: (host, path, body, auth) => ipcRenderer.invoke('http', host, path, body, auth),
-  mdns: on => ipcRenderer.invoke('mdns', on),
-  bleSearch: () => ipcRenderer.invoke('ble-search'),
-  blePick: id => ipcRenderer.invoke('ble-pick', id),
-  fetchRelease: p => ipcRenderer.invoke('fetch-release', p),
-  openRelease: p => ipcRenderer.invoke('open-release', p),
-  awake: on => ipcRenderer.invoke('awake', on),
-  onDevices: f => ipcRenderer.on('ble-devices', (e, l) => f(l)),
-  onWifi: f => ipcRenderer.on('found-wifi', (e, ip, name) => f(ip, name))
+  // The page asks for something. "invoke" sends the request and waits for the answer.
+  appBuild: ipcRenderer.sendSync('app-build'),
+  askController: function (address, path, body, proof) { return ipcRenderer.invoke('ask-controller', address, path, body, proof); },
+  searchNetwork: function (on) { return ipcRenderer.invoke('search-network', on); },
+  searchBluetooth: function () { return ipcRenderer.invoke('search-bluetooth'); },
+  chooseBluetooth: function (id) { return ipcRenderer.invoke('choose-bluetooth', id); },
+  download: function (path) { return ipcRenderer.invoke('download', path); },
+  openRelease: function (path) { return ipcRenderer.invoke('open-release', path); },
+  keepAwake: function (on) { return ipcRenderer.invoke('keep-awake', on); },
+
+  // main.js has news. The page gives us a function to call when that happens.
+  whenBluetoothFound: function (callback) {
+    ipcRenderer.on('bluetooth-found', function (event, devices) { callback(devices); });
+  },
+  whenNetworkFound: function (callback) {
+    ipcRenderer.on('network-found', function (event, address, name) { callback(address, name); });
+  }
 });

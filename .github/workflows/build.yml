@@ -42,17 +42,20 @@ jobs:
 
       - name: Firmware
         run: |
+          # Get the Arduino command line tool, and support for the ESP32
           curl -sfL https://github.com/arduino/arduino-cli/releases/download/v1.1.1/arduino-cli_1.1.1_Linux_64bit.tar.gz | tar xz -C "$RUNNER_TEMP" arduino-cli
           CLI="$RUNNER_TEMP/arduino-cli"
           export ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS=https://github.com/espressif/arduino-esp32/releases/download/$ESP32_CORE/package_esp32_index.json
           export ARDUINO_NETWORK_CONNECTION_TIMEOUT=600s
           "$CLI" core update-index
           "$CLI" core install esp32:esp32@$ESP32_CORE
+          # Compile. FW_BUILD tells the firmware its own version number.
           "$CLI" compile -b esp32:esp32:esp32c5:PartitionScheme=huge_app --build-property "compiler.cpp.extra_flags=-DFW_BUILD=$BUILD" \
             --output-dir build/fw firmware/CreolLedFiberBanner
           mkdir -p out
           cp build/fw/CreolLedFiberBanner.ino.bin out/firmware-esp32c5.bin
           cp build/fw/CreolLedFiberBanner.ino.merged.bin out/firmware-esp32c5-first-install.bin
+          # The flash memory has two slots for firmware. It must fit in one of them.
           test "$(stat -c %s out/firmware-esp32c5.bin)" -le $((0x1C0000)) || { echo "::error::The firmware no longer fits its slot"; exit 1; }
 
       - name: Android app
@@ -65,6 +68,7 @@ jobs:
 
       - name: Sign the firmware and describe the release
         run: |
+          # The ESP32 only installs firmware with this signature. The apps read update.json to find new versions.
           SIG=$(openssl dgst -sha256 -sign "$RUNNER_TEMP/signing/firmware-key.pem" out/firmware-esp32c5.bin | base64 -w0)
           jq -n --argjson build "$BUILD" --arg sig "$SIG" --argjson size "$(stat -c %s out/firmware-esp32c5.bin)" \
             '{build: $build, firmware: {"ESP32-C5": {file: "firmware-esp32c5.bin", size: $size, sig: $sig}},

@@ -14,7 +14,22 @@ line up with the real layout. Sequences are stored on the ESP32 and keep playing
 
 After that, Setup > Check for updates installs new firmware wirelessly.
 
-Default wiring: strip DIN to GPIO 4 through a 330 ohm resistor, and a shared ground between strip, ESP32 and 5 V supply.
+Default wiring: ESP32 GPIO 4, then a 74AHCT125 level shifter, then a 330 ohm resistor, then DIN of the strip. The strip,
+the ESP32 and the 5 V supply share one ground. The level shifter matters: the ESP32 sends 3.3 V, and 5 V pixels may not see
+that as "on". Without it, the strip can stay dark or show random colors.
+
+If the colors are wrong, use Setup > Find the color order. It lights the first pixel and asks what color you see.
+
+## Map the banner
+
+1. Picture > Open camera. The LEDs go off. Prop the camera up and take a photo with the room lights on.
+2. Drag the four corners to the area that the lights should fill. A slanted photo is pulled straight.
+3. Dim the room, without moving the camera. The app finds each light, or you place them by hand.
+4. Add areas for parts of the banner that should stay the same or have their own effect.
+5. Send to lights.
+
+The photo stays on the phone or PC that took it. The positions are also stored on the ESP32, so other devices can use them.
+Areas are remembered on the device where you drew them.
 
 ## Security
 
@@ -27,14 +42,52 @@ Default wiring: strip DIN to GPIO 4 through a 330 ohm resistor, and a shared gro
   ESP32 goes back to the previous version.
 - Hold BOOT for 8 seconds while running to restore the default password.
 
-## Layout
+## How it works: a tour of the code
 
-| Folder | Contents |
+```
+   phone or PC                                            ESP32-C5
+  +---------------------------+                         +----------------------------+
+  | the page (assets folder)  |                         | Commands.h  what to change |
+  |            |              |   "pat=4;spd=60"        | Patterns.h  what to show   |
+  | Android or Windows part   | ----------------------> | LedOutput.h  to the pixels |
+  +---------------------------+   Bluetooth or Wi-Fi    +----------------------------+
+```
+
+Every file starts with a comment that explains its idea. Good places to begin:
+
+1. `firmware/CreolLedFiberBanner/CreolLedFiberBanner.ino` starts the ESP32 and has a guide to its other files.
+2. `Patterns.h` has the moving patterns. Each one is a small function, and a good first thing to change.
+3. `android/app/src/main/assets/effects.js` does the same for the Picture tab. Add your own effect there.
+
+| ESP32 file | What it does |
 |---|---|
-| `firmware/` | ESP32 sketch and flash layout (4 MB: two firmware slots, 448 KB for sequences) |
-| `android/` | Android app. Its `assets` folder holds the screens both apps share |
-| `windows/` | Windows app (Electron) and installer script |
-| `tools/` | Public half of the firmware signing key |
+| `Settings.h` | The settings, and storing them so they survive a restart |
+| `Patterns.h` | The built-in patterns |
+| `LedOutput.h` | Sends the colors to the pixels, limits the current, tests the color order |
+| `Pictures.h` | Plays the stored picture or movie |
+| `PixelMap.h` | Stores where each pixel sits |
+| `Uploads.h` | Receives files in pieces |
+| `FirmwareUpdate.h` | Checks and installs new firmware |
+| `Password.h` | Logging in without sending the password |
+| `Commands.h`, `Status.h` | Understands commands, reports the settings |
+| `Bluetooth.h`, `WebControl.h`, `WifiNetwork.h` | The ways to reach it |
+
+| Page file (both apps) | What it does |
+|---|---|
+| `index.html`, `style.css` | What is on the screen, and how it looks |
+| `helpers.js` | Small tools used everywhere |
+| `device.js` | The bridge to the phone or PC |
+| `messages.js`, `login.js`, `crypto.js`, `connect.js` | Finding a controller, logging in, sending changes |
+| `lights.js`, `setup.js`, `color-test.js`, `wifi.js` | The Lights and Setup tabs |
+| `map-camera.js`, `map-crop.js`, `map-fix.js`, `map-store.js` | Making, correcting and keeping the map |
+| `areas.js`, `effects.js`, `picture.js` | Areas, effects, and turning them into colors for each pixel |
+| `updates.js` | Installing new versions |
+
+| Other folder | Contents |
+|---|---|
+| `android/` | The Android app, in Java. `MainActivity.java` has the guide to its files |
+| `windows/` | The Windows app, using Electron. Start with `main.js` |
+| `tools/` | The public half of the key that signs the firmware |
 
 Pushing to `main` builds and publishes everything. That needs one Actions secret, `SIGNING_BUNDLE`: a base64 tar.gz of
 `release.jks`, `password.txt` and `firmware-key.pem`. Never commit those files.
@@ -44,9 +97,11 @@ The sketch also compiles for the ESP32-S3, C3 and C6, but releases only include 
 ## Protocol
 
 Commands are text like `pat=4;spd=60;bri=128;on=1`. Bluetooth uses one characteristic for commands and one for state;
-Wi-Fi uses `POST /set` and `GET /state`. See the "Password" section of the sketch for the login scheme.
+Wi-Fi uses `POST /set` and `GET /state`. See `Password.h` for the login scheme.
 
 - `one=<pixel>` lights a single pixel for mapping (-1 none, -2 all, -3 done), `lvl=<1-255>` sets its brightness.
+- `raw=<0-3>` lights only that color byte of the first pixel, for the color order test (-1 ends it).
+- `mapclear=1` forgets the stored map.
 - Uploads start with `up=<id>,<frames>,<pixels>,<fps>` (sequence), `mup=<id>,<bytes>` (map) or
   `fwup=<id>,<bytes>,<signature>` (firmware), continue with data chunks (4-byte little-endian offset, then bytes),
   and end with `fin=<id>`. State then shows `upr=<id>ok` or `<id>er`.
