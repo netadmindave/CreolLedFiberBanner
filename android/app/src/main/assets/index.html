@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>CREOL LED Fiber Banner</title>
+<style>
+:root{--bg:#15171b;--card:#1f2228;--line:#343943;--text:#eef0f3;--dim:#a3abb8;--a:#ff6a00;--on:#111;--bad:#ff8d7d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,Roboto,sans-serif}
+body{user-select:none;-webkit-user-select:none}
+main{max-width:640px;margin:0 auto;padding:0 16px 40px}
+button,input,select{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+[hidden]{display:none!important}
+h1{font-size:26px;font-weight:650;margin:28px 0 4px}
+h2{font-size:15px;font-weight:600;margin:26px 0 10px}
+p{margin:0 0 12px;color:var(--dim);font-size:14px}
+.btn{min-height:46px;padding:0 18px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-weight:550}
+.btn.main{background:var(--a);color:var(--on);border-color:transparent}
+.row{display:flex;gap:10px;align-items:center}
+.grow{flex:1;min-width:0}
+.field{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 14px;user-select:text;-webkit-user-select:text}
+.list{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}
+.item{display:flex;width:100%;min-height:60px;padding:8px 14px;align-items:center;gap:12px;text-align:left;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.item small{display:block;color:var(--dim);font-size:13px}
+.warn{color:var(--bad)}
+.spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--text);border-radius:50%;animation:s 1s linear infinite;flex:none}
+@keyframes s{to{transform:rotate(1turn)}}
+/* header */
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 0 0}
+header .name{font-size:18px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header .via{font-size:13px;color:var(--dim)}
+.switch{width:64px;height:36px;border-radius:18px;background:var(--line);position:relative;flex:none}
+.switch i{position:absolute;left:4px;top:4px;width:28px;height:28px;border-radius:50%;background:#fff;transition:left .15s}
+.switch[aria-checked=true]{background:var(--a)}
+.switch[aria-checked=true] i{left:32px}
+.tabs{display:flex;gap:24px;border-bottom:1px solid var(--line);margin-top:10px}
+.tabs button{min-height:44px;color:var(--dim);font-weight:550;border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--text);border-color:var(--a)}
+/* patterns */
+.pats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pat{background:var(--card);border:2px solid transparent;border-radius:12px;padding:10px;text-align:left;font-size:14px;font-weight:550}
+.pat i{display:block;height:14px;border-radius:7px;margin-bottom:8px;background:#000}
+.pat[aria-pressed=true]{border-color:var(--a)}
+/* sliders */
+.sl{margin-top:20px}
+.sl .row{justify-content:space-between}
+.sl label{font-weight:600;font-size:15px}
+.sl output{color:var(--dim);font-variant-numeric:tabular-nums;font-size:14px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:40px;margin:0;background:none;display:block;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:var(--track,var(--line))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-9px;border-radius:50%;background:#fff;border:3px solid var(--bg)}
+.sw{display:grid;grid-template-columns:repeat(8,1fr);gap:8px}
+.sw button{aspect-ratio:1;border-radius:50%;border:2px solid var(--line)}
+.cpick{display:flex;gap:8px;margin-bottom:12px}
+.cpick button{flex:1;min-height:46px;border-radius:12px;border:2px solid var(--line);background:var(--card);display:flex;align-items:center;justify-content:center;gap:10px;font-weight:550;font-size:14px}
+.cpick button[aria-pressed=true]{border-color:var(--text)}
+.cpick i{width:22px;height:22px;border-radius:50%}
+.pins{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:8px}
+.pins button{min-height:44px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-variant-numeric:tabular-nums;font-weight:550}
+.pins button[aria-pressed=true]{background:var(--a);color:var(--on);border-color:transparent}
+.step{width:52px;padding:0;font-size:22px}
+#cnt{text-align:center;font-size:20px;font-weight:650}
+.sheet{position:fixed;inset:0;background:#000a;display:flex;align-items:flex-end;justify-content:center;z-index:10}
+.sheet>form{background:var(--bg);border-radius:20px 20px 0 0;padding:20px 16px 24px;width:100%;max-width:640px;border-top:1px solid var(--line)}
+.sheet h2{margin:0 0 14px;font-size:18px}
+.sheet .field{margin-bottom:12px}
+#toast{position:fixed;left:16px;right:16px;bottom:24px;margin:auto;max-width:500px;background:#eef0f3;color:#15171b;border-radius:12px;padding:12px 16px;z-index:20;font-size:14px}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:4s}.switch i{transition:none}}
+/* picture tab */
+#stage{position:relative;border-radius:14px;overflow:hidden;background:#000;margin-top:18px;touch-action:none}
+#stage canvas{display:block;width:100%}
+.seg{display:flex;gap:8px;margin:16px 0}
+.seg button{flex:1;min-height:44px;border-radius:12px;background:var(--card);border:2px solid transparent;font-weight:550;font-size:14px}
+.seg button[aria-pressed=true]{border-color:var(--a)}
+.wide{width:100%;margin-top:20px}
+#cam{position:fixed;inset:0;background:#000;z-index:15;display:flex;flex-direction:column}
+#camView{flex:1;min-height:0;position:relative}
+#camView video,#camView canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#camBar{padding:14px 16px 24px;background:var(--bg)}
+#camBar p{color:var(--text);min-height:42px}
+progress{width:100%;height:8px;margin-bottom:12px;accent-color:var(--a)}
+</style>
+</head>
+<body>
+<main id="find">
+  <h1>CREOL LED Fiber Banner</h1>
+  <div class="row" id="searching"><span class="spin"></span><span id="searchMsg">Looking for controllers</span></div>
+  <p class="warn" id="findErr" role="alert" style="margin-top:12px"></p>
+  <p class="warn" id="btErr"></p>
+  <div class="list" id="devs" hidden></div>
+  <p id="noDevs" style="margin-top:12px">Power on the ESP32 and stay within a few meters. You don't need to pair it first.</p>
+  <button class="btn" id="rescan" hidden>Search again</button>
+  <h2>Connect by IP address</h2>
+  <form class="row" id="ipForm">
+    <input class="field grow" id="ip" placeholder="192.168.1.50" inputmode="decimal" autocomplete="off" aria-label="IP address">
+    <button class="btn">Connect</button>
+  </form>
+</main>
+
+<main id="ctl" hidden>
+  <header>
+    <div class="row">
+      <div class="grow"><div class="name" id="name"></div><div class="via" id="via"></div></div>
+      <button class="btn" id="leave" style="min-height:36px;padding:0 12px;font-size:14px">Disconnect</button>
+      <button class="switch" id="on" role="switch" aria-label="Lights"><i></i></button>
+    </div>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="lights" aria-selected="true">Lights</button>
+      <button role="tab" data-tab="picture" aria-selected="false">Picture</button>
+      <button role="tab" data-tab="setup" aria-selected="false">Setup</button>
+    </div>
+  </header>
+
+  <section id="lights">
+    <div class="sl"><div class="row"><label for="bri">Brightness</label><output id="briO"></output></div>
+      <input type="range" id="bri" min="13" max="255"></div>
+    <h2>Pattern</h2>
+    <div class="pats" id="pats"></div>
+    <div class="sl" id="spdBox"><div class="row"><label for="spd">Speed</label><output id="spdO"></output></div>
+      <input type="range" id="spd" min="1" max="100"></div>
+    <div class="sl" id="sizBox"><div class="row"><label for="siz" id="sizL">Size</label><output id="sizO"></output></div>
+      <input type="range" id="siz" min="1" max="100"></div>
+    <div class="row" id="revBox" style="margin-top:16px"><span class="grow" style="font-weight:600;font-size:15px" id="revL">Reverse direction</span>
+      <button class="switch" id="rev" role="switch" aria-labelledby="revL"><i></i></button></div>
+    <div id="colBox">
+      <h2>Color</h2>
+      <div class="cpick" id="cpick"><button data-c="c1"><i></i>Color 1</button><button data-c="c2"><i></i>Color 2</button></div>
+      <div class="sw" id="sw"></div>
+      <div class="sl"><label for="hue">Hue</label><input type="range" id="hue" min="0" max="359" style="--track:linear-gradient(90deg,red,#ff0,lime,cyan,blue,#f0f,red)"></div>
+      <div class="sl" style="margin-top:6px"><label for="sat">Saturation</label><input type="range" id="sat" min="0" max="100"></div>
+    </div>
+  </section>
+
+  <section id="picture" hidden>
+    <p class="warn" id="mapWarn" style="margin-top:18px"></p>
+    <div id="noMap">
+      <h2>Map your lights with the camera</h2>
+      <p>The app lights one pixel at a time and finds where its fibers end up. Pictures, text and effects then line up with the real layout.</p>
+      <p>For a good map, dim the room, hide the LED strip itself from view, and prop the phone or webcam up facing the fiber ends. It has to stay still the whole time.</p>
+      <button class="btn main wide" id="mapGo">Open camera</button>
+    </div>
+    <div id="hasMap">
+      <div id="stage"><canvas id="view"></canvas></div>
+      <div id="show">
+        <div class="seg" id="modes"><button data-m="image">Photo or GIF</button><button data-m="text">Text</button><button data-m="fx">Effect</button></div>
+        <div data-for="image">
+          <div class="row"><label class="btn grow" style="display:flex;align-items:center;justify-content:center">Choose a file<input type="file" id="file" accept="image/*" hidden></label>
+            <button class="btn" id="rot">Rotate</button></div>
+          <div class="sl"><div class="row"><label for="zoom">Zoom</label></div><input type="range" id="zoom" min="20" max="400" value="100"></div>
+          <p>Drag the picture above to position it.</p>
+        </div>
+        <div data-for="text">
+          <input class="field" id="txt" maxlength="80" value="HELLO" aria-label="Text to show">
+          <div class="sl"><div class="row"><label for="tsize">Text size</label></div><input type="range" id="tsize" min="20" max="120" value="80"></div>
+        </div>
+        <div data-for="fx"><div class="pats" id="fxs"></div></div>
+        <div id="pcol"><div class="cpick" id="pcpick" style="margin-top:16px"><button data-c="0"><i></i>Color 1</button><button data-c="1"><i></i>Color 2</button></div><div class="sw" id="psw" style="margin-top:12px"></div></div>
+        <button class="btn main wide" id="sendPic">Send to lights</button>
+        <p style="margin-top:10px">It's saved on the ESP32 and keeps playing on its own, even after a restart. Change its speed on the Lights tab.</p>
+        <div class="row" style="margin-top:20px"><button class="btn grow" id="fix">Fix positions</button><button class="btn grow" id="remap">Map again</button></div>
+      </div>
+      <div id="fixer" hidden>
+        <p id="fixMsg" style="margin-top:14px"></p>
+        <div class="row"><button class="btn grow" id="fPrev">Previous</button><button class="btn grow" id="fNext">Next</button><button class="btn grow" id="fMiss">Next missing</button></div>
+        <button class="btn main wide" id="fDone">Done</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="setup" hidden>
+    <h2>Number of pixels</h2>
+    <div class="row">
+      <button class="btn step" id="cntM" aria-label="One fewer">&minus;</button>
+      <input class="field grow" id="cnt" inputmode="numeric" pattern="[0-9]*" aria-label="Number of pixels">
+      <button class="btn step" id="cntP" aria-label="One more">+</button>
+    </div>
+    <p style="margin-top:10px">Turn on the strip test, then adjust until the last pixel on your strip is red. The first should be green. If it's red instead, change the color order below.</p>
+    <button class="btn" id="test">Show strip test</button>
+
+    <h2>Output pin (GPIO)</h2>
+    <div class="pins" id="pins"></div>
+    <p style="margin-top:10px" id="pinNote"></p>
+
+    <h2><label for="ord">Color order</label></h2>
+    <select class="field" id="ord"></select>
+
+    <h2><label for="ma">Current limit</label></h2>
+    <select class="field" id="ma"></select>
+    <p style="margin-top:10px">Dims the strip to stay under this estimate. Set it below what your 5&nbsp;V supply can deliver. A pixel at full white draws about 60&nbsp;mA.</p>
+
+    <h2>Wi-Fi</h2>
+    <p id="wst"></p>
+    <div id="wBle">
+      <div class="row"><button class="btn" id="wScan">Choose a network</button><button class="btn" id="wForget">Forget</button></div>
+      <div class="list" id="nets" style="margin-top:12px" hidden></div>
+      <p style="margin-top:12px"><span id="ghz"></span> The password for the lights still applies on the network.</p>
+    </div>
+    <button class="btn main" id="wSwitch" hidden>Switch to Wi-Fi control</button>
+
+    <h2>Password</h2>
+    <form class="row" id="pwChange">
+      <input class="field grow" id="pwNew" type="password" placeholder="New password" maxlength="32" autocomplete="new-password" autocapitalize="off" aria-label="New password">
+      <button class="btn">Change</button>
+    </form>
+    <p style="margin-top:10px">Needed to see or change anything on this controller. Forgot it? Hold the board's BOOT button for 8 seconds while it's running to go back to the default.</p>
+
+    <h2>Updates</h2>
+    <p id="upInfo"></p>
+    <p id="upMsg" role="status" style="color:var(--text)"></p>
+    <progress id="upProg" max="1" value="0" hidden></progress>
+    <button class="btn main" id="upFw" hidden>Update the controller</button>
+    <button class="btn main" id="upApp" hidden>Download the new app</button>
+    <button class="btn" id="upCheck">Check for updates</button>
+  </section>
+</main>
+
+<div id="cam" hidden>
+  <div id="camView"><video id="vid" autoplay playsinline muted></video><canvas id="over"></canvas></div>
+  <div id="camBar"><p id="camMsg" role="status"></p><select class="field" id="camPick" aria-label="Camera" style="margin-bottom:12px" hidden></select><progress id="camProg" max="1" value="0" hidden></progress>
+    <div class="row"><button class="btn grow" id="camCancel">Cancel</button><button class="btn main grow" id="camStart">Start mapping</button></div></div>
+</div>
+
+<div class="sheet" id="sheet" hidden><form id="wForm">
+  <h2 id="wTitle"></h2>
+  <input class="field" id="wSsid" placeholder="Network name" maxlength="32" autocomplete="off" autocapitalize="off" aria-label="Network name">
+  <input class="field" id="wPass" type="password" placeholder="Password" maxlength="63" autocomplete="off" aria-label="Password">
+  <div class="row"><button type="button" class="btn grow" id="wCancel">Cancel</button><button class="btn main grow">Connect</button></div>
+</form></div>
+<div class="sheet" id="pwSheet" hidden><form id="pwForm">
+  <h2 id="pwTitle"></h2>
+  <p class="warn" id="pwErr" role="alert"></p>
+  <input class="field" id="pwIn" type="password" placeholder="Password" maxlength="32" autocomplete="off" autocapitalize="off" aria-label="Password">
+  <div class="row"><button type="button" class="btn grow" id="pwNo">Cancel</button><button class="btn main grow">Log in</button></div>
+</form></div>
+<div id="toast" role="status" hidden></div>
+
+<script src="desktop.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const N = window.Native || {startScan(){},stopScan(){},connect(){},disconnect(){},send(){},readNets(){},sendData(){},readMap(){},keepAwake(){},fetch(id){setTimeout(()=>onFetch(id,""))},openRelease(){},appBuild(){return 0},login(){}};
+const dual = () => info.chip === 'ESP32-C5';
+const ORDERS = ['GRB (most NeoPixels)','RGB','BRG','RBG','GBR','BGR','GRBW (RGBW strips)','RGBW'];
+const LIMITS = [250,500,1000,1500,2000,3000,5000,10000,20000,0];
+const SWATCHES = ['FF0000','FF6A00','FFC800','00FF00','00FFC8','0050FF','8C00FF','FF0078','FFFFFF','FFB46B','FF9080','B4FF50','80E0FF','A0A0FF','FF80E0','000000'];
+
+let S = {}, info = {pats:[], pins:[]}, target = null, live = false, colorKey = 'c1';
+let pending = {}, inflight = false, inflightTimer = 0, touched = {}, wasScanning = false, prevPat = 4;
+let found = {}, autoTry = false, scanTimer = 0;
+
+const parse = t => Object.fromEntries(t.split(';').filter(x => x.includes('=')).map(x => { const i = x.indexOf('='); return [x.slice(0, i), x.slice(i + 1)]; }));
+const dec = s => { try { return decodeURIComponent(s || ''); } catch (e) { return s || ''; } };
+const load = () => { try { return JSON.parse(localStorage.last || 'null'); } catch (e) { return null; } };
+const store = v => { try { localStorage.last = JSON.stringify(v); } catch (e) {} };
+function toast(m) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').hidden = true, 3500); }
+
+/* ---------- finding and connecting ---------- */
+function resume() {                    // app opened or came back to the front
+  if (live) return;
+  const last = load();
+  autoTry = !!last;
+  if (last && last.kind === 'wifi') connect(last.kind, last.id, last.name); else search();
+}
+function paused() { live = false; inflight = false; pending = {}; dropWaiter(); mapStop(); pwCancel(); clearTimeout(scanTimer); }
+
+function search() {
+  found = {}; drawDevs(); show(false);
+  $('searching').hidden = false; $('searchMsg').textContent = 'Looking for controllers';
+  $('rescan').hidden = true;
+  N.startScan();
+  clearTimeout(scanTimer);
+  scanTimer = setTimeout(() => { N.stopScan(); $('searching').hidden = true; $('rescan').hidden = false; autoTry = false; }, 20000);
+}
+function connect(kind, id, name) {
+  clearTimeout(scanTimer);
+  target = {kind, id, name: name || id};
+  show(false); $('findErr').textContent = '';
+  $('searching').hidden = false; $('rescan').hidden = true;
+  $('searchMsg').textContent = 'Connecting to ' + target.name;
+  $('devs').hidden = true; $('noDevs').hidden = true;
+  N.connect(kind, id);
+}
+function onFound(kind, id, name, rssi) {
+  name = name || 'Fiber banner';
+  const isNew = !found[kind + id];
+  found[kind + id] = {kind, id, name, rssi};
+  const last = load();
+  if (autoTry && last && last.name === name && last.kind === kind) { autoTry = false; connect(kind, id, name); return; }
+  if (isNew) drawDevs();
+}
+function drawDevs() {
+  const l = Object.values(found).sort((a, b) => a.name.localeCompare(b.name) || a.kind.localeCompare(b.kind));
+  $('devs').textContent = '';
+  for (const d of l) {
+    const b = document.createElement('button'), t = document.createElement('span'), s = document.createElement('small');
+    b.className = 'item'; t.className = 'grow'; t.textContent = d.name;
+    s.textContent = d.kind === 'wifi' ? 'Wi-Fi, ' + d.id : 'Bluetooth, ' + (d.rssi > -65 ? 'strong' : d.rssi > -85 ? 'fair' : 'weak') + ' signal';
+    t.append(s); b.append(t); b.onclick = () => connect(d.kind, d.id, d.name);
+    $('devs').append(b);
+  }
+  $('devs').hidden = !l.length; $('noDevs').hidden = !!l.length;
+}
+function btProblem(m) { $('btErr').textContent = m; }
+function onLink(state, msg) {
+  if (state === 'hello') return loginStart();
+  if (state === 'denied') return loginDenied();
+  if (state === 'up') {
+    loginDone(); pwCancel();
+    live = true; autoTry = false;
+    if (info.name) target.name = info.name;
+    store(target); inflight = false; pending = {}; touched = {};
+    $('findErr').textContent = ''; $('nets').hidden = true;
+    show(true); draw(); mapLoad(); updatesLinked();
+  } else {
+    const dropped = live;
+    live = false; inflight = false; pending = {}; dropWaiter(); mapStop();
+    $('findErr').textContent = msg;
+    autoTry = dropped || (autoTry && target && target.kind === 'wifi');
+    closeSheet(); pwCancel(); search();
+  }
+}
+function show(ctl) {
+  if ($('ctl').hidden === ctl) window.scrollTo(0, 0);
+  $('ctl').hidden = !ctl; $('find').hidden = ctl;
+}
+function leave() { mapStop(); fixEnd(); N.disconnect(); live = false; autoTry = false; $('findErr').textContent = ''; search(); }
+
+/* ---------- data from the controller ---------- */
+function onText(what, v) {
+  if (what === 'info') {
+    const i = parse(v);
+    if (i.lock === '1') { hello = i; if (i.name) target.name = i.name; return; }
+    if (!i.nonce && +i.v < 5) hello = {name: i.name};
+    info = {v: +i.v || 1, fw: +i.fw || 0, ver: i.ver || '', ota: i.ota === '1', flash: +i.flash || 0, room: +i.room || 0, name: i.name, chip: i.chip, max: +i.max || 300, pins: (i.pins || '').split(',').filter(Boolean),
+      pats: (i.pats || '').split(',').filter(Boolean).map(p => { const [n, f] = p.split(':'); return {n, f: f || ''}; })};
+    build();
+  } else if (what === 'state') {
+    const s = parse(v), now = Date.now();
+    for (const k in s) if (!(k in pending) && !(now - (touched[k] || 0) < 1200)) S[k] = s[k];
+    if (wasScanning && s.scn === '0') N.readNets();
+    wasScanning = s.scn === '1';
+    draw();
+    mapSync();
+  } else if (what === 'nets') drawNets(v);
+  else if (what === 'map') mapPageIn(v);
+}
+
+/* ---------- sending: only the newest value of each setting is sent ---------- */
+function set(k, v) { S[k] = String(v); touched[k] = Date.now(); pending[k] = v; flush(); draw(); }
+function flush() {
+  if (inflight || !live) return;
+  const keys = Object.keys(pending);
+  if (!keys.length) return;
+  const cmd = keys.map(k => k + '=' + pending[k]).join(';');
+  pending = {}; raw(cmd);
+}
+function raw(cmd) {
+  inflight = true;
+  armTimer(); N.send(cmd);
+}
+function armTimer() { clearTimeout(inflightTimer); inflightTimer = setTimeout(() => onSent(false), 9000); }
+/* sends one thing and waits for the controller's answer */
+let waiter = null;
+async function ask(kind, payload) {
+  while (inflight && live) await sleep(4);
+  if (!live) return false;
+  return new Promise(res => { waiter = res; inflight = true; armTimer(); kind === 'data' ? N.sendData(payload) : N.send(payload); });
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function dropWaiter() { if (waiter) { const w = waiter; waiter = null; w(false); } }
+function onSent(ok) {
+  clearTimeout(inflightTimer); inflight = false;
+  if (waiter) { const w = waiter; waiter = null; w(ok); flush(); return; }
+  if (!ok) toast("That change didn't reach the controller. Try again.");
+  flush();
+}
+
+/* ---------- drawing ---------- */
+const hex = c => '#' + (c || '000000');
+function preview(n) {
+  const a = hex(S.c1), b = hex(S.c2);
+  return ({
+    Solid: a, Gradient: `linear-gradient(90deg,${a},${b})`, Breathe: `radial-gradient(circle,${a},#000)`,
+    Blink: `linear-gradient(90deg,${a} 50%,${b} 50%)`, Rainbow: 'linear-gradient(90deg,red,#ff0,lime,cyan,blue,#f0f,red)',
+    Wipe: `linear-gradient(90deg,${a} 68%,${b} 68%)`, Chase: `repeating-linear-gradient(90deg,${a} 0 7px,#000 7px 20px)`,
+    Scanner: `linear-gradient(90deg,#000 28%,${a} 50%,#000 72%)`, Comet: `linear-gradient(90deg,#000 10%,${a} 80%,#000 80%)`,
+    Waves: `linear-gradient(90deg,${a},${b},${a},${b})`, Stripes: `repeating-linear-gradient(90deg,${a} 0 12px,${b} 12px 24px)`,
+    Twinkle: `radial-gradient(circle at 20% 50%,${a} 3px,#0000 5px),radial-gradient(circle at 58% 40%,${b} 3px,#0000 5px),radial-gradient(circle at 86% 60%,${a} 2px,#0000 4px),#000`,
+    Confetti: 'radial-gradient(circle at 15% 50%,#f36 3px,#0000 5px),radial-gradient(circle at 42% 45%,#3f6 3px,#0000 5px),radial-gradient(circle at 66% 60%,#fc3 3px,#0000 5px),radial-gradient(circle at 88% 45%,#38f 3px,#0000 5px),#000',
+    Fire: 'linear-gradient(90deg,#fff3b0,#fc0 25%,#f40 60%,#200)', 'My picture': 'conic-gradient(from 45deg at 50% 50%,#f36,#fc3,#3f6,#38f,#f36)', 'Strip test': 'linear-gradient(90deg,#0f0 14%,#444 14% 86%,red 86%)'
+  })[n] || a;
+}
+function build() {
+  $('pats').textContent = ''; $('pins').textContent = ''; $('ord').textContent = ''; $('ma').textContent = ''; $('sw').textContent = '';
+  info.pats.forEach((p, i) => {
+    const b = document.createElement('button'); b.className = 'pat';
+    b.append(document.createElement('i'), p.n); b.onclick = () => p.n === 'My picture' && !(+S.pf) ? tab('picture') : set('pat', i); $('pats').append(b);
+  });
+  for (const p of info.pins) { const b = document.createElement('button'); b.textContent = p; b.onclick = () => set('pin', p); $('pins').append(b); }
+  ORDERS.forEach((o, i) => $('ord').add(new Option(o, i)));
+  for (const m of LIMITS) $('ma').add(new Option(m ? (m >= 1000 ? m / 1000 + ' A' : m + ' mA') : 'No limit', m));
+  for (const c of SWATCHES) { const b = document.createElement('button'); b.style.background = '#' + c; b.setAttribute('aria-label', 'Color #' + c); b.onclick = () => set(colorKey, c); $('sw').append(b); }
+  $('ghz').textContent = dual() ? 'The ESP32-C5 can use 2.4 GHz and 5 GHz networks.' : 'This chip only supports 2.4 GHz networks.';
+  $('pinNote').textContent = 'Pins on this ' + (info.chip || 'board') + ' that are safe to use. Move the strip\'s data wire to match.' +
+    (info.chip === 'ESP32' ? ' On WROVER boards, avoid 16 and 17.' : dual() ? " 27 is the RGB LED on Espressif's DevKitC-1, which is handy for a first test." : '');
+}
+function rgb2hs(h) {
+  const r = parseInt(h.slice(0, 2), 16) / 255, g = parseInt(h.slice(2, 4), 16) / 255, b = parseInt(h.slice(4, 6), 16) / 255;
+  const M = Math.max(r, g, b), d = M - Math.min(r, g, b);
+  let u = 0;
+  if (d) u = M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [Math.round(u * 60) % 360, M ? Math.round(d / M * 100) : 0];
+}
+function hs2rgb(h, s) {
+  const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - s / 100 * Math.max(0, Math.min(k, 4 - k, 1)))); };
+  return [f(5), f(3), f(1)].map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+const active = el => document.activeElement === el && el.dataset.drag;
+function slider(id, v) { if (!active($(id))) $(id).value = v; }
+
+function draw() {
+  if (!S.pat) return;
+  const wifi = target && target.kind === 'wifi', p = info.pats[+S.pat] || {n: '', f: ''}, has = c => p.f.includes(c);
+  $('name').textContent = info.name || '';
+  $('via').textContent = wifi ? 'Wi-Fi, ' + target.id : 'Bluetooth';
+  $('on').setAttribute('aria-checked', S.on === '1'); $('rev').setAttribute('aria-checked', S.rev === '1');
+
+  // the app's accent follows color 1, lightened if it would vanish on the dark background
+  let [r, g, b] = [0, 2, 4].map(i => parseInt((S.c1 || 'FF6A00').slice(i, i + 2), 16));
+  const lum = () => .3 * r + .59 * g + .11 * b;
+  while (lum() < 90) { r += (255 - r) * .15; g += (255 - g) * .15; b += (255 - b) * .15; }
+  document.documentElement.style.setProperty('--a', `rgb(${r | 0},${g | 0},${b | 0})`);
+
+  slider('bri', S.bri); slider('spd', S.spd); slider('siz', S.siz);
+  $('briO').textContent = Math.round(S.bri / 2.55) + '%'; $('spdO').textContent = S.spd; $('sizO').textContent = S.siz;
+  [...$('pats').children].forEach((e, i) => { e.setAttribute('aria-pressed', i === +S.pat); e.firstChild.style.background = preview(info.pats[i].n); });
+  $('spdBox').hidden = !has('s'); $('sizBox').hidden = !has('z'); $('revBox').hidden = !has('r'); $('colBox').hidden = !has('c');
+  $('sizL').textContent = ({Rainbow: 'Rainbow length', Twinkle: 'Amount', Confetti: 'Amount', Fire: 'Flame height', Comet: 'Tail length'})[p.n] || 'Size';
+  if (!has('d')) colorKey = 'c1';
+  $('cpick').hidden = !has('d');
+  for (const e of $('cpick').children) { e.setAttribute('aria-pressed', e.dataset.c === colorKey); e.firstChild.style.background = hex(S[e.dataset.c]); }
+  const [h, s] = rgb2hs(S[colorKey] || 'FF0000');
+  if (s) slider('hue', h);
+  slider('sat', s);
+  $('sat').style.setProperty('--track', `linear-gradient(90deg,#fff,#${hs2rgb(+$('hue').value, 100)})`);
+
+  if (document.activeElement !== $('cnt')) $('cnt').value = S.cnt;
+  for (const e of $('pins').children) e.setAttribute('aria-pressed', e.textContent === S.pin);
+  $('ord').value = S.ord;
+  if (![...$('ma').options].some(o => o.value === S.ma)) $('ma').add(new Option(S.ma + ' mA', S.ma));
+  $('ma').value = S.ma;
+  $('test').textContent = p.n === 'Strip test' ? 'Stop strip test' : 'Show strip test';
+
+  const net = dec(S.ssid), w = +S.wst;
+  $('wst').textContent = ['Not set up. Choose a network to control the lights over Wi-Fi.', 'Connecting to ' + net + '…',
+    'Connected to ' + net + ' at ' + S.ip, "Couldn't join " + net + '. The password is probably wrong.',
+    "Can't find " + net + '. Check that it is in range' + (dual() ? '.' : ' and 2.4 GHz.')][w] || '';
+  $('wst').className = w > 2 ? 'warn' : '';
+  if (wifi) $('wst').textContent += '. To change networks, connect over Bluetooth.';
+  $('wBle').hidden = wifi; $('wForget').hidden = !w;
+  $('wSwitch').hidden = wifi || w !== 2;
+  $('wScan').disabled = S.scn === '1';
+  $('wScan').textContent = S.scn === '1' ? 'Searching…' : w ? 'Change network' : 'Choose a network';
+}
+function drawNets(v) {
+  const l = v ? v.split('|').map(x => x.split(',')) : [];
+  $('nets').textContent = '';
+  const add = (name, sub, fn) => {
+    const b = document.createElement('button'), t = document.createElement('span'), s = document.createElement('small');
+    b.className = 'item'; t.textContent = name; s.textContent = sub; t.append(s); b.append(t); b.onclick = fn; $('nets').append(b);
+  };
+  for (const [n, r, sec] of l) { const name = dec(n); add(name, (r > -60 ? 'Strong' : r > -75 ? 'Fair' : 'Weak') + (sec === '1' ? '' : ', open network'), () => openSheet(name, sec === '1')); }
+  add('Other network', l.length ? 'Type the name yourself' : 'No networks found. Type the name yourself', () => openSheet('', true));
+  $('nets').hidden = false;
+}
+
+/* ---------- Wi-Fi password sheet ---------- */
+function openSheet(ssid, secured) {
+  $('wTitle').textContent = ssid ? 'Join ' + ssid : 'Join another network';
+  $('wSsid').value = ssid; $('wSsid').hidden = !!ssid; $('wPass').value = ''; $('wPass').hidden = !secured;
+  $('sheet').hidden = false; (ssid ? $('wPass') : $('wSsid')).focus();
+}
+function closeSheet() { $('sheet').hidden = true; $('wPass').value = ''; }
+function back() {
+  if (pwCancel()) { leave(); return true; }
+  if (!$('sheet').hidden) { closeSheet(); return true; }
+  if (!$('cam').hidden) { mapStop(); return true; }
+  if (!$('fixer').hidden) { fixEnd(); return true; }
+  if (!$('ctl').hidden && $('lights').hidden) { tab('lights'); return true; }
+  return false;
+}
+const enc = s => encodeURIComponent(s).replace(/[!'()*~]/g, c => '%' + c.charCodeAt(0).toString(16));
+$('wForm').onsubmit = e => {
+  e.preventDefault();
+  const ssid = $('wSsid').value, pass = $('wPass').value;
+  if (!ssid) return toast('Enter the network name.');
+  if (!$('wPass').hidden && pass && pass.length < 8) return toast('Wi-Fi passwords have at least 8 characters.');
+  closeSheet(); $('nets').hidden = true;
+  sendWifi(ssid, pass);
+};
+function sendWifi(ssid, pass) {
+  if (inflight) return setTimeout(sendWifi, 100, ssid, pass);
+  if (live) raw('ssid=' + enc(ssid) + ';pass=' + (info.v >= 5 ? seal(linkKey, pass) : enc(pass)));
+}
+
+/* ---------- controls ---------- */
+function tab(t) {
+  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.tab === t);
+  $('lights').hidden = t !== 'lights'; $('setup').hidden = t !== 'setup'; $('picture').hidden = t !== 'picture';
+  if (t !== 'picture') fixEnd(); else mapDraw(); window.scrollTo(0, 0);
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => tab(b.dataset.tab));
+for (const id of ['bri', 'spd', 'siz']) $(id).oninput = e => { e.target.dataset.drag = 1; set(id, e.target.value); };
+for (const id of ['hue', 'sat']) $(id).oninput = e => { e.target.dataset.drag = 1; set(colorKey, hs2rgb(+$('hue').value, id === 'hue' && +$('sat').value === 0 ? 100 : +$('sat').value)); };
+for (const e of document.querySelectorAll('input[type=range]')) e.onchange = () => { delete e.dataset.drag; e.blur(); };
+$('on').onclick = () => set('on', S.on === '1' ? 0 : 1);
+$('rev').onclick = () => set('rev', S.rev === '1' ? 0 : 1);
+$('cpick').onclick = e => { const b = e.target.closest('button'); if (b) { colorKey = b.dataset.c; draw(); } };
+function count(v) { v = Math.round(+v); if (!(v >= 1)) v = +S.cnt; if (v > info.max) { v = info.max; toast('This controller supports up to ' + info.max + ' pixels.'); } set('cnt', v); $('cnt').value = v; }
+$('cntM').onclick = () => count(+S.cnt - 1); $('cntP').onclick = () => count(+S.cnt + 1);
+$('cnt').onchange = e => count(e.target.value);
+$('cnt').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+$('ord').onchange = e => set('ord', e.target.value); $('ma').onchange = e => set('ma', e.target.value);
+$('test').onclick = () => {
+  const t = info.pats.findIndex(p => p.n === 'Strip test');
+  if (+S.pat === t) set('pat', prevPat); else { prevPat = +S.pat; set('on', 1); set('pat', t); }
+};
+$('leave').onclick = leave; $('rescan').onclick = () => { $('findErr').textContent = ''; search(); };
+$('ipForm').onsubmit = e => { e.preventDefault(); const v = $('ip').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, ''); if (v) { autoTry = false; connect('wifi', v, v); } };
+$('wScan').onclick = () => {
+  set('scan', 1); S.scn = '1'; wasScanning = false; draw();
+  setTimeout(() => { if (live && S.scn === '1') { S.scn = '0'; wasScanning = false; drawNets(''); draw(); } }, 20000);
+};
+$('wForget').onclick = () => sendWifi('', '');
+$('wCancel').onclick = closeSheet;
+$('wSwitch').onclick = () => { const ip = S.ip, n = info.name; N.disconnect(); live = false; connect('wifi', ip, n); };
+</script>
+<script src="secure.js"></script>
+<script src="map.js"></script>
+<script src="updates.js"></script>
+</body>
+</html>

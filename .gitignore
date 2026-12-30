@@ -1,0 +1,10 @@
+signing/
+out/
+build/
+node_modules/
+*.jks
+*.pem
+!tools/firmware-public.pem
+*.apk
+*.exe
+*.bin
