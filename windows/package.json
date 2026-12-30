@@ -1,0 +1,11 @@
+{
+  "name": "creol-led-fiber-banner",
+  "productName": "CREOL LED Fiber Banner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Controls the CREOL LED Fiber Banner over Bluetooth or Wi-Fi",
+  "repository": "github:netadmindave/CreolLedFiberBanner",
+  "main": "main.js",
+  "dependencies": { "dns-packet": "5.6.1" },
+  "devDependencies": { "resedit": "2.0.3" }
+}

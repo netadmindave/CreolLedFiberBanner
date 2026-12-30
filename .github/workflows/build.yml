@@ -1,0 +1,79 @@
+name: Build and release
+
+# Every push to main builds the firmware, the Android app and the Windows installer, signs them, and
+# publishes a release. The apps look at the latest release when you tap "Check for updates".
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+env:
+  BUILD: ${{ github.run_number }}
+  ESP32_CORE: "3.3.13"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load the signing keys
+        env:
+          SIGNING_BUNDLE: ${{ secrets.SIGNING_BUNDLE }}
+        run: |
+          if [ -z "$SIGNING_BUNDLE" ]; then
+            echo "::error::Add the SIGNING_BUNDLE secret under Settings > Secrets and variables > Actions, then run this again."; exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/signing"
+          echo "$SIGNING_BUNDLE" | base64 -d | tar xz -C "$RUNNER_TEMP/signing"
+          openssl ec -in "$RUNNER_TEMP/signing/firmware-key.pem" -pubout 2>/dev/null | cmp - tools/firmware-public.pem
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update -q && sudo apt-get install -y -q aapt apksigner zipalign dalvik-exchange nsis
+
+      - name: Firmware
+        run: |
+          curl -sfL https://github.com/arduino/arduino-cli/releases/download/v1.1.1/arduino-cli_1.1.1_Linux_64bit.tar.gz | tar xz -C "$RUNNER_TEMP" arduino-cli
+          CLI="$RUNNER_TEMP/arduino-cli"
+          export ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS=https://github.com/espressif/arduino-esp32/releases/download/$ESP32_CORE/package_esp32_index.json
+          export ARDUINO_NETWORK_CONNECTION_TIMEOUT=600s
+          "$CLI" core update-index
+          "$CLI" core install esp32:esp32@$ESP32_CORE
+          "$CLI" compile -b esp32:esp32:esp32c5:PartitionScheme=huge_app --build-property "compiler.cpp.extra_flags=-DFW_BUILD=$BUILD" \
+            --output-dir build/fw firmware/CreolLedFiberBanner
+          mkdir -p out
+          cp build/fw/CreolLedFiberBanner.ino.bin out/firmware-esp32c5.bin
+          cp build/fw/CreolLedFiberBanner.ino.merged.bin out/firmware-esp32c5-first-install.bin
+          test "$(stat -c %s out/firmware-esp32c5.bin)" -le $((0x1C0000)) || { echo "::error::The firmware no longer fits its slot"; exit 1; }
+
+      - name: Android app
+        run: |
+          [ -d "$ANDROID_HOME/platforms/android-34" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" >/dev/null
+          ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar" SIGNING_DIR="$RUNNER_TEMP/signing" android/build.sh out/CreolLedFiberBanner.apk
+
+      - name: Windows app
+        run: windows/build.sh out/CreolLedFiberBanner-Setup.exe
+
+      - name: Sign the firmware and describe the release
+        run: |
+          SIG=$(openssl dgst -sha256 -sign "$RUNNER_TEMP/signing/firmware-key.pem" out/firmware-esp32c5.bin | base64 -w0)
+          jq -n --argjson build "$BUILD" --arg sig "$SIG" --argjson size "$(stat -c %s out/firmware-esp32c5.bin)" \
+            '{build: $build, firmware: {"ESP32-C5": {file: "firmware-esp32c5.bin", size: $size, sig: $sig}},
+              android: "CreolLedFiberBanner.apk", windows: "CreolLedFiberBanner-Setup.exe"}' > out/update.json
+          cat out/update.json
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-$BUILD" out/* --target "$GITHUB_SHA" --title "Build $BUILD" --latest \
+            --notes "Android: CreolLedFiberBanner.apk. Windows: CreolLedFiberBanner-Setup.exe. The ESP32-C5 updates from either app; firmware-esp32c5-first-install.bin is only for a first USB install at address 0x0."
