@@ -86,8 +86,13 @@ byId('clear-map').onclick = function () {
 // A position between 0 and 1 is stored as a whole number between 0 and 65535, the most that fits in 2 bytes.
 
 const POSITION_SCALE = 65535;
-const HEIGHT_SCALE = 20000;               // y can be larger than 1 (in a tall picture), so it needs more room
 const SHAPE_SCALE = 10000;
+const TALLEST_SHAPE = 6.5;                // more than this does not fit
+
+// In a tall picture, y can be larger than 1, so it needs a smaller scale to fit
+function heightScale(shape) {
+  return (shape > 3.2) ? 10000 : 20000;
+}
 
 function packMap() {
   const bytes = new Uint8Array(4 + map.pixelCount * 8);
@@ -99,7 +104,7 @@ function packMap() {
     if (point === null) continue;         // leaves 8 zeros
     const start = 4 + i * 8;
     view.setUint16(start,     Math.round(clamp(point.x * POSITION_SCALE, 0, 65535)));
-    view.setUint16(start + 2, Math.round(clamp(point.y * HEIGHT_SCALE, 0, 65535)));
+    view.setUint16(start + 2, Math.round(clamp(point.y * heightScale(map.shape), 0, 65535)));
     view.setUint16(start + 4, Math.round(clamp(point.radius * POSITION_SCALE, 0, 65535)));
     view.setUint8(start + 6, Math.round(point.tightness * 255));
     view.setUint8(start + 7, 1);          // 1 = this pixel was found
@@ -113,6 +118,7 @@ function unpackMap(text) {
   const pixelCount = view.getUint16(0);
   if (pixelCount < 1 || bytes.length !== 4 + pixelCount * 8) throw new Error('This is not a complete map');
 
+  const shape = view.getUint16(2) / SHAPE_SCALE;
   const points = [];
   for (let i = 0; i < pixelCount; i++) {
     const start = 4 + i * 8;
@@ -123,12 +129,12 @@ function unpackMap(text) {
     }
     points.push({
       x: view.getUint16(start) / POSITION_SCALE,
-      y: view.getUint16(start + 2) / HEIGHT_SCALE,
+      y: view.getUint16(start + 2) / heightScale(shape),
       radius: view.getUint16(start + 4) / POSITION_SCALE,
       tightness: view.getUint8(start + 6) / 255
     });
   }
-  return { pixelCount: pixelCount, points: points, shape: view.getUint16(2) / SHAPE_SCALE };
+  return { pixelCount: pixelCount, points: points, shape: shape };
 }
 
 
@@ -139,7 +145,7 @@ let nextShareTime = 0;
 
 // Called whenever there is news from the controller. Usually there is nothing to do.
 async function shareMap() {
-  const busy = sharingMap || sendingPicture || updatingFirmware || cameraIsOpen() || isFixing();
+  const busy = sharingMap || sendingPicture || updatingFirmware || cameraIsOpen() || editorIsOpen();
   if (busy || !connected || Date.now() < nextShareTime) return;
 
   const ourNumber = map ? map.number : 0;                            // 0 = no map

@@ -173,8 +173,8 @@ function backPressed() {
   if (isVisible('wifi-sheet')) { closeWifiSheet(); return true; }
   if (isVisible('color-test-sheet')) { closeColorTest(); return true; }
   if (isVisible('camera-screen')) { closeCamera(); return true; }
-  if (isVisible('fix-tools')) { stopFixing(); return true; }
-  if (isVisible('area-tools')) { stopDrawingArea(); return true; }
+  if (isFixing()) { stopFixing(); return true; }
+  if (drawingArea) { stopDrawingArea(); return true; }
   if (isVisible('control-screen') && !isVisible('lights-tab')) { openTab('lights-tab'); return true; }
   return false;
 }

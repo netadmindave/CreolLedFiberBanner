@@ -109,13 +109,18 @@
     <div id="no-map">
       <h2>Map your lights with the camera</h2>
       <p>First you take a photo of the banner and crop it. Then the app lights one pixel at a time and finds where its fibers end up, so colors, pictures and text line up with the real banner.</p>
-      <p>Prop the phone or webcam up facing the banner, and hide the LED strip itself from view. It has to stay still the whole time.</p>
+      <p>Hold the phone steady, facing the banner, and leave some light on in the room. Hide the LED strip itself from view.</p>
       <button class="button main wide" id="open-camera">Open camera</button>
     </div>
 
     <!-- Shown when there is a map -->
     <div id="has-map">
       <div id="stage"><canvas id="preview"></canvas></div>
+      <div class="row preview-buttons">
+        <button class="button small grow" id="fix-positions">Edit lights</button>
+        <button class="button small grow" id="rotate-banner">Rotate</button>
+        <button class="button small grow" id="map-again">New photo</button>
+      </div>
 
       <div id="picture-tools">
         <!-- Which part of the banner are we changing? The buttons are made in areas.js. -->
@@ -158,34 +163,12 @@
 
         <button class="button space-above" id="delete-area" hidden>Delete this area</button>
 
-        <button class="button main wide" id="send-picture">Send to lights</button>
+        <!-- This one stays at the bottom of the screen while you scroll -->
+        <div class="always-visible"><button class="button main wide" id="send-picture">Send to lights</button></div>
         <p class="space-above">It's saved on the ESP32 and keeps playing on its own, even after a restart. Change its speed on the Lights tab.</p>
-        <div class="row">
-          <button class="button grow" id="fix-positions">Fix positions</button>
-          <button class="button grow" id="map-again">New photo</button>
-        </div>
         <button class="button wide" id="clear-map">Clear photo, map and areas</button>
       </div>
 
-      <!-- Shown while you draw a new area -->
-      <div id="area-tools" hidden>
-        <p class="space-above">Draw around the area with your finger or the mouse. It closes by itself when you let go.</p>
-        <button class="button wide" id="area-cancel">Cancel</button>
-      </div>
-
-      <div id="fix-tools" hidden>
-        <p class="space-above" id="fix-message"></p>
-        <div class="row">
-          <button class="button grow" id="fix-previous">Previous</button>
-          <button class="button grow" id="fix-next">Next</button>
-          <button class="button grow" id="fix-next-missing">Next missing</button>
-        </div>
-        <div class="slider-box">
-          <label for="fix-size">Size of the lit area</label>
-          <input type="range" id="fix-size" min="1" max="100">
-        </div>
-        <button class="button main wide" id="fix-done">Done</button>
-      </div>
     </div>
   </section>
 
@@ -244,13 +227,43 @@
 
 
 <!-- ============================ The camera, on top of everything else ============================ -->
-<div id="camera-screen" hidden>
-  <div id="camera-view">
+<div class="full-screen" id="editor-screen" hidden>
+  <div class="full-screen-view"><canvas id="editor-canvas"></canvas></div>
+
+  <!-- Placing lights (map-fix.js) -->
+  <div class="full-screen-bar" id="light-tools">
+    <div class="row">
+      <div class="grow"><div class="label" id="light-title"></div><div class="help" id="light-help"></div></div>
+      <button class="button small" id="editor-rotate">Rotate</button>
+    </div>
+    <div class="row size-row">
+      <button class="button step" id="light-smaller" aria-label="Smaller">&minus;</button>
+      <input class="grow" type="range" id="light-size" min="0" max="100" step="any" aria-label="Size of the lit area">
+      <button class="button step" id="light-larger" aria-label="Larger">+</button>
+      <button class="button size-all" id="light-size-all">Size all</button>
+    </div>
+    <div class="row">
+      <button class="button grow" id="light-previous">Back</button>
+      <button class="button grow" id="light-next">Next</button>
+      <button class="button main grow" id="light-done">Done</button>
+    </div>
+  </div>
+
+  <!-- Drawing an area (areas.js) -->
+  <div class="full-screen-bar" id="area-tools">
+    <div class="label">Draw around the area</div>
+    <div class="help">Use your finger or the mouse. It closes by itself when you let go.</div>
+    <button class="button wide" id="area-cancel">Cancel</button>
+  </div>
+</div>
+
+<div class="full-screen" id="camera-screen" hidden>
+  <div class="full-screen-view">
     <video id="camera-video" autoplay playsinline muted></video>
     <canvas id="camera-marks"></canvas>
     <canvas id="crop-canvas" hidden></canvas>
   </div>
-  <div id="camera-bar">
+  <div class="full-screen-bar">
     <p id="camera-message" role="status"></p>
     <select class="field" id="camera-choice" aria-label="Camera" hidden></select>
     <progress id="camera-progress" max="1" value="0" hidden></progress>
@@ -319,8 +332,10 @@
 <script src="wifi.js"></script>         <!-- choosing a Wi-Fi network -->
 <script src="map-store.js"></script>    <!-- keeping the pixel map and sharing it -->
 <script src="map-crop.js"></script>     <!-- cropping the photo of the banner -->
+<script src="map-shake.js"></script>    <!-- correcting for a camera that moves in your hand -->
 <script src="map-camera.js"></script>   <!-- making the map with the camera -->
-<script src="map-fix.js"></script>      <!-- correcting the map by hand -->
+<script src="editor.js"></script>       <!-- the full-screen photo for placing lights and drawing areas -->
+<script src="map-fix.js"></script>      <!-- placing lights by hand -->
 <script src="effects.js"></script>      <!-- moving effects for the picture tab. Fun to change! -->
 <script src="areas.js"></script>        <!-- parts of the banner with their own behavior -->
 <script src="picture.js"></script>      <!-- tab 2: turning pictures into colors for each pixel -->

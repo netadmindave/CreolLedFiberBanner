@@ -121,25 +121,24 @@ let newOutline = [];
 function startDrawingArea() {
   drawingArea = true;
   newOutline = [];
-  setVisible('picture-tools', false);
-  setVisible('area-tools', true);
+  openEditor('area');
 }
 
 function stopDrawingArea() {
   if (!drawingArea) return;
   drawingArea = false;
-  setVisible('picture-tools', true);
-  setVisible('area-tools', false);
-  updatePictureTab();
+  newOutline = [];
+  closeEditor();
 }
 
-// picture.js calls these three while your finger is on the preview
+// editor.js calls these three while your finger is on the photo
 function areaTouchStart(x, y) {
   newOutline = [{ x: x, y: y }];
 }
 
 function areaTouchMove(x, y) {
   // Only keep a point if it is a little away from the last one, or we would collect thousands
+  if (newOutline.length === 0) return;
   const last = newOutline[newOutline.length - 1];
   const distance = Math.hypot(x - last.x, y - last.y);
   if (distance > 0.01) newOutline.push({ x: clamp(x, 0, 1), y: clamp(y, 0, map.shape) });
@@ -161,7 +160,6 @@ function areaTouchEnd() {
     outline: newOutline,
     style: { effect: 'Steady color', colors: ['FFFFFF', '0050FF'], speed: 1 }
   });
-  newOutline = [];
   selectedArea = areas.length - 1;
   stopDrawingArea();
   areasChanged();
@@ -188,9 +186,10 @@ function drawOutline(pen, outline, scale, color, lineWidth) {
 }
 
 function drawAreas(pen, scale) {
+  const thickness = scale / 320;          // the lines look the same on a small and a large canvas
   for (let i = 0; i < areas.length; i++) {
-    if (i === selectedArea) drawOutline(pen, areas[i].outline, scale, '#fff', 4);
-    else drawOutline(pen, areas[i].outline, scale, 'rgba(255, 255, 255, 0.45)', 2);
+    if (i === selectedArea) drawOutline(pen, areas[i].outline, scale, '#fff', 2 * thickness);
+    else drawOutline(pen, areas[i].outline, scale, 'rgba(255, 255, 255, 0.45)', thickness);
   }
-  if (drawingArea) drawOutline(pen, newOutline, scale, '#ffc233', 5);
+  if (drawingArea) drawOutline(pen, newOutline, scale, '#ffc233', 2.5 * thickness);
 }

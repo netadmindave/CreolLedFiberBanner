@@ -22,9 +22,10 @@ If the colors are wrong, use Setup > Find the color order. It lights the first p
 
 ## Map the banner
 
-1. Picture > Open camera. The LEDs go off. Prop the camera up and take a photo with the room lights on.
+1. Picture > Open camera. The LEDs go off. Take a photo of the banner.
 2. Drag the four corners to the area that the lights should fill. A slanted photo is pulled straight.
-3. Dim the room, without moving the camera. The app finds each light, or you place them by hand.
+3. Tap Find lights and hold the phone steady, or tap By hand. A full-screen editor then shows every light. Tap to place one,
+   drag to move it, pinch to match its size. Rotate turns the whole banner.
 4. Add areas for parts of the banner that should stay the same or have their own effect.
 5. Send to lights.
 
@@ -79,7 +80,8 @@ Every file starts with a comment that explains its idea. Good places to begin:
 | `device.js` | The bridge to the phone or PC |
 | `messages.js`, `login.js`, `crypto.js`, `connect.js` | Finding a controller, logging in, sending changes |
 | `lights.js`, `setup.js`, `color-test.js`, `wifi.js` | The Lights and Setup tabs |
-| `map-camera.js`, `map-crop.js`, `map-fix.js`, `map-store.js` | Making, correcting and keeping the map |
+| `map-camera.js`, `map-crop.js`, `map-shake.js` | Photo, crop and finding the lights with the camera |
+| `editor.js`, `map-fix.js`, `map-store.js` | Placing lights by hand, and keeping the map |
 | `areas.js`, `effects.js`, `picture.js` | Areas, effects, and turning them into colors for each pixel |
 | `updates.js` | Installing new versions |
 

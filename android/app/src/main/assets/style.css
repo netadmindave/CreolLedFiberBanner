@@ -183,8 +183,12 @@ input[type=range]::-webkit-slider-thumb {
 #update-message { color: var(--text); }
 
 /* ---------- Picture tab ---------- */
-#stage { border-radius: 14px; overflow: hidden; background: #000; margin-top: 18px; touch-action: none; }
-#stage canvas { display: block; width: 100%; }
+#stage { border-radius: 14px; overflow: hidden; background: #000; margin-top: 14px; }
+#stage canvas { display: block; max-width: 100%; max-height: 40vh; margin: 0 auto; }  /* never more than 40% of the screen */
+#stage.draggable { touch-action: none; }                      /* only while you can drag a photo. Otherwise it scrolls. */
+.preview-buttons { margin: 10px 0 0; }
+.always-visible { position: sticky; bottom: 0; z-index: 4; background: var(--background); margin-top: 14px; padding: 10px 0 12px; }
+.always-visible .button.wide { margin-top: 0; }
 .mode-buttons { display: flex; gap: 8px; margin: 16px 0; }
 .mode-buttons button { flex: 1; min-height: 44px; border-radius: 12px; background: var(--card); border: 2px solid transparent; font-weight: 550; font-size: 14px; }
 .mode-buttons button[aria-pressed=true] { border-color: var(--accent); }
@@ -194,13 +198,16 @@ input[type=range]::-webkit-slider-thumb {
 .area-buttons button { min-height: 42px; padding: 0 14px; border-radius: 21px; background: var(--card); border: 2px solid var(--line); font-weight: 550; font-size: 14px; }
 .area-buttons button[aria-pressed=true] { border-color: var(--text); }
 
-/* ---------- Camera ---------- */
-#camera-screen { position: fixed; inset: 0; background: #000; z-index: 15; display: flex; flex-direction: column; }
-#camera-view { flex: 1; min-height: 0; position: relative; }
-#camera-view video, #camera-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-#camera-bar { padding: 14px 16px 24px; background: var(--background); }
-#crop-canvas { touch-action: none; }
-#camera-bar p { color: var(--text); min-height: 42px; }
+/* ---------- The camera and the editor: they fill the whole screen, so there is nothing to scroll ---------- */
+.full-screen { position: fixed; inset: 0; background: #000; z-index: 15; display: flex; flex-direction: column; }
+.full-screen-view { flex: 1; min-height: 0; position: relative; }                    /* gets all the room that the bar leaves */
+.full-screen-view video, .full-screen-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.full-screen-bar { padding: 12px 16px 18px; background: var(--background); }
+.full-screen-bar p { color: var(--text); min-height: 42px; }
+.help { color: var(--soft-text); font-size: 14px; min-height: 20px; }
+.size-row { margin: 8px 0; }
+.size-all { padding: 0 12px; font-size: 14px; }
+#crop-canvas, #editor-canvas { touch-action: none; }          /* a finger here never scrolls or zooms the page */
 #camera-choice { margin-bottom: 12px; }
 
 /* ---------- Sheets that slide up, and the short message ---------- */
@@ -209,6 +216,7 @@ input[type=range]::-webkit-slider-thumb {
 .sheet h2 { margin: 0 0 14px; font-size: 18px; }
 .sheet .field { margin-bottom: 12px; }
 #toast { position: fixed; left: 16px; right: 16px; bottom: 24px; margin: auto; max-width: 500px; background: #eef0f3; color: #15171b; border-radius: 12px; padding: 12px 16px; z-index: 20; font-size: 14px; }
+.full-screen:not([hidden]) ~ #toast { top: 20px; bottom: auto; }    /* at the top, so it does not cover the buttons */
 
 /* Some people get dizzy from motion and turn it off on their device */
 @media (prefers-reduced-motion: reduce) {

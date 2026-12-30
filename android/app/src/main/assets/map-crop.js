@@ -192,6 +192,14 @@ function photoToBanner(p, x, y) {
   };
 }
 
+// A map cannot store an extremely tall banner, so lay it on its side. For that, start counting the
+// corners one further: the bottom left corner becomes the top left one, and so on.
+function turnTallCrop() {
+  if (croppedShape() <= TALLEST_SHAPE) return;
+  const [topLeft, topRight, bottomRight, bottomLeft] = cropCorners;
+  cropCorners = [bottomLeft, topLeft, topRight, bottomRight];
+}
+
 // Height divided by width of the banner, estimated from the lengths of the four sides
 function croppedShape() {
   function length(first, second) {
@@ -202,7 +210,7 @@ function croppedShape() {
   const [topLeft, topRight, bottomRight, bottomLeft] = cropCorners;
   const width = length(topLeft, topRight) + length(bottomLeft, bottomRight);
   const height = length(topLeft, bottomLeft) + length(topRight, bottomRight);
-  return clamp(height / width, 0.05, 3);
+  return height / width;
 }
 
 // Makes the straightened photo. Returns null if the photo was skipped.
@@ -214,7 +222,7 @@ function finishCrop() {
 
   // At most 640 points wide and 960 high, which is plenty for the screen
   const width = Math.round(Math.min(640, 960 / shape));
-  const height = Math.max(8, Math.round(width * shape));
+  const height = Math.max(8, Math.round(width * shape));       // (8 is only for extremely flat shapes)
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;

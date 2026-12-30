@@ -6,13 +6,13 @@
   WHAT YOU SEE
     Step 1. Take a photo of the banner with the LEDs off.
     Step 2. Crop it: drag four corners to the area where the lights are (see map-crop.js).
-    Step 3. Dim the room. The app finds the lights, or you place them by hand.
-    The camera must not move between these steps, or the lights would no longer fit the photo.
+    Step 3. The app finds the lights, or you place them by hand (see map-fix.js).
+    You can hold the phone in your hand. The app corrects for small movements (see map-shake.js).
 
   HOW THE APP FINDS A LIGHT
     1. Lock the camera's automatic settings, so that all pictures can be compared.
-    2. Take a DARK picture with all pixels off.
-    3. For each pixel: light only that one, take a picture, and subtract the dark picture.
+    2. For each pixel: take a DARK picture with all pixels off. Then light only that one, take a picture,
+       and subtract the dark picture.
        What remains is the light of that pixel. Find the middle of it.
 */
 
@@ -93,11 +93,14 @@ function showCameraButtons(ids) {
 function showPhotoStep() {
   hideCrop();
   keepLightsAt(ALL_DARK);
-  setText('camera-message', 'Step 1 of 3: the photo. The LEDs are off. Turn on the room lights, fit the whole banner in the picture, and prop the camera up so it cannot move.');
+  setText('camera-message', 'Step 1 of 3: the photo. The LEDs are off. Fit the whole banner in the picture.');
   showCameraButtons(['camera-cancel', 'camera-skip', 'camera-photo']);
 }
 
+let photoPicture = null;                  // the photo in the format of takePicture(), to compare others with
+
 function takeBannerPhoto() {
+  photoPicture = takePicture();
   const canvas = document.createElement('canvas');
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
@@ -110,7 +113,7 @@ function takeBannerPhoto() {
 
 function showCropStep(photo) {
   showCrop(photo);
-  setText('camera-message', 'Step 2 of 3: the crop. Drag the four corners to the area that the lights should fill. The camera must stay where it is.');
+  setText('camera-message', 'Step 2 of 3: the crop. Drag the four corners to the area that the lights should fill.');
   showCameraButtons(['camera-retake', 'camera-crop-done']);
   setVisible('camera-choice', false);
 }
@@ -118,10 +121,13 @@ function showCropStep(photo) {
 
 // ---------- Step 3: the lights ----------
 
-function showLightsStep() {
+// problem is a message if a try just failed. Otherwise leave it out.
+function showLightsStep(problem) {
   hideCrop();
+  clearMarks();
+  setVisible('camera-progress', false);
   keepLightsAt(ALL_LIT);
-  setText('camera-message', 'Step 3 of 3: the lights. All pixels are on. Dim the room, but do not move the camera. The app can look for each pixel, or you can place them yourself.');
+  setText('camera-message', problem || 'Step 3 of 3: the lights. Point the camera at the banner as in your photo and hold it steady. Or place the lights by hand, which needs no camera.');
   if (cropPhoto !== null) showCameraButtons(['camera-cancel', 'camera-by-hand', 'camera-start']);
   else showCameraButtons(['camera-cancel', 'camera-start']);         // without a photo, there is nothing to place them on
   setVisible('camera-choice', false);
@@ -129,10 +135,11 @@ function showLightsStep() {
 
 function skipPhoto() {
   forgetCrop();
+  photoPicture = null;
   showLightsStep();
 }
 
-// Makes a map without any positions. In "Fix positions", you tap where each pixel's light appears.
+// Makes a map without any positions. In the editor, you tap where each pixel's light appears.
 function placeByHand() {
   const banner = finishCrop();
   const pixelCount = Number(settings.cnt);
@@ -272,15 +279,39 @@ function takePicture() {
   return { width: width, height: height, brightness: brightness };
 }
 
+// For each point, the brightest of itself and its 8 neighbors.
+// Even after correcting for movement, the edges of things can be off by one point. If we subtract
+// this instead of the picture itself, such edges disappear.
+function spreadBrightness(picture) {
+  const width = picture.width;
+  const height = picture.height;
+  const source = picture.brightness;
+  const sideways = new Uint8Array(source.length);                    // first left and right...
+  for (let i = 1; i < source.length - 1; i++) sideways[i] = Math.max(source[i - 1], source[i], source[i + 1]);
+  const result = new Uint8Array(source.length);                      // ...then above and below
+  for (let i = width; i < source.length - width; i++) {
+    result[i] = Math.max(sideways[i - width], sideways[i], sideways[i + width]);
+  }
+  return result;
+}
+
 // Shows what became brighter since the dark picture. Camera pictures are noisy, especially in the dark, so
 // each point is averaged with its 8 neighbors. That smooths out random specks but keeps real spots of light.
 function subtractPictures(picture, darkPicture) {
   const width = picture.width;
   const height = picture.height;
 
+  if (height !== darkPicture.height) throw new MappingProblem('The camera turned. Hold it the same way all the time.');
+
+  const shift = findShift(picture, darkPicture);                     // did your hand move?
+  if (!darkPicture.spread) darkPicture.spread = spreadBrightness(darkPicture);   // only calculate this once
   const gain = new Int16Array(width * height);
-  for (let i = 0; i < gain.length; i++) {
-    gain[i] = Math.max(0, picture.brightness[i] - darkPicture.brightness[i]);
+  for (let y = Math.max(1, -shift.y); y < Math.min(height - 1, height - shift.y); y++) {
+    for (let x = Math.max(1, -shift.x); x < Math.min(width - 1, width - shift.x); x++) {
+      const i = y * width + x;
+      const now = picture.brightness[i + shift.y * width + shift.x];
+      gain[i] = Math.max(0, now - darkPicture.spread[i]);
+    }
   }
 
   const smooth = new Int16Array(width * height);
@@ -295,7 +326,7 @@ function subtractPictures(picture, darkPicture) {
       if (smooth[i] > peak) peak = smooth[i];
     }
   }
-  return { width: width, height: height, light: smooth, peak: peak };
+  return { width: width, height: height, light: smooth, peak: peak, shift: shift };
 }
 
 
@@ -424,7 +455,7 @@ async function measureDelay(darkPicture, faintest, session) {
     await nextVideoFrame();
     checkNotCancelled(session);
   }
-  throw new MappingProblem("The camera can't see the lights change. Dim the room or move closer, then try again.");
+  throw new MappingProblem("The camera can't see the lights change. Move closer or dim the room and try again, or place them by hand.");
 }
 
 // A light that is too bright turns into a big white blob. This dims the pixels until that no longer happens.
@@ -444,7 +475,7 @@ async function findGoodBrightness(pixelCount, darkPicture, faintest, waitTime, s
       for (let i = 0; i < difference.light.length; i++) {
         if (difference.light[i] <= Math.max(faintest, difference.peak * 0.35)) continue;
         bright++;
-        if (picture.brightness[i] > 250) tooBright++;
+        if (picture.brightness[i + difference.shift.y * picture.width + difference.shift.x] > 250) tooBright++;
       }
       if (tooBright < bright * 0.3) break;                           // good enough
       brightness = Math.round(brightness * 0.7);
@@ -453,30 +484,38 @@ async function findGoodBrightness(pixelCount, darkPicture, faintest, waitTime, s
   }
 }
 
+// How far has the camera moved since you took the photo of the banner?
+function shiftSincePhoto(picture) {
+  if (photoPicture === null || photoPicture.height !== picture.height) return NO_SHIFT;
+  return findShift(picture, photoPicture);
+}
+
 // Looks for each pixel in the list "pixels", and writes what it finds into "points"
 async function findPixels(pixels, points, faintest, waitTime, session) {
+  // Your hand moves and the light in the room can change, so take fresh dark pictures all the time.
+  // With many pixels that would take too long, so then we do it less often.
+  const darkEvery = (points.length <= 150) ? 1 : 8;
   let darkPicture = null;
+  let photoShift = NO_SHIFT;
   for (let i = 0; i < pixels.length; i++) {
-    // The light in the room can change, so take a fresh dark picture every 25 pixels
-    if (i % 25 === 0) {
-      await lightAndWait(ALL_DARK, waitTime + 80, session);
+    if (i % darkEvery === 0) {
+      await lightAndWait(ALL_DARK, waitTime, session);
       darkPicture = takePicture();
+      photoShift = shiftSincePhoto(darkPicture);
     }
 
     const pixel = pixels[i];
     await lightAndWait(pixel, waitTime, session);
     const picture = takePicture();
-    if (picture.height !== darkPicture.height) {
-      throw new MappingProblem('The camera turned. Keep it still and try again.');
-    }
-
     const point = locateLight(subtractPictures(picture, darkPicture), faintest);
     if (point !== null) {
+      point.x -= photoShift.x / picture.width;                       // where it would be in the photo
+      point.y -= photoShift.y / picture.width;
       points[pixel] = point;
       markPoint(point, picture.width, picture.height);
     }
     byId('camera-progress').value = (i + 1) / pixels.length;
-    setText('camera-message', 'Mapping pixel ' + (pixel + 1) + ' of ' + points.length + '. Keep the camera still.');
+    setText('camera-message', 'Looking for light ' + (pixel + 1) + ' of ' + points.length + '. Hold steady.');
   }
 }
 
@@ -528,17 +567,20 @@ async function mapAllPixels(session) {
   const pixelCount = Number(settings.cnt);
 
   // Everything on: let the camera adjust, and then lock it
-  setText('camera-message', 'Adjusting the camera. Keep the camera still.');
+  setText('camera-message', 'Adjusting the camera. Hold steady.');
   await lightAndWait(ALL_LIT, 1200, session);
   await lockCamera();
   await sleep(300);
 
-  // Compare two dark pictures. Any difference between them is noise, so real light must be stronger than that.
+  // Compare several dark pictures. Any difference is noise or movement, so real light must be stronger than that.
   await lightAndWait(ALL_DARK, 900, session);
   const darkPicture = takePicture();
-  await nextVideoFrame();
-  await nextVideoFrame();
-  const noise = subtractPictures(takePicture(), darkPicture).peak;
+  let noise = 0;
+  for (let i = 0; i < 4; i++) {
+    await sleep(120);
+    await nextVideoFrame();
+    noise = Math.max(noise, subtractPictures(takePicture(), darkPicture).peak);
+  }
   const faintest = Math.max(12, noise * 1.7);
 
   const delay = await measureDelay(darkPicture, faintest, session);
@@ -563,8 +605,8 @@ async function mapAllPixels(session) {
   if (banner !== null) movePointsToBanner(points, darkPicture.height / darkPicture.width);
 
   const foundCount = pixelCount - listMissing(points).length;
-  if (foundCount < 2) {
-    throw new MappingProblem('Only ' + foundCount + ' pixels were found inside the area. Dim the room, move closer and try again.');
+  if (foundCount === 0 || (banner === null && foundCount < 2)) {
+    throw new MappingProblem('No lights were found in the area. Move closer or dim the room and try again, or place them by hand.');
   }
   if (banner === null) {
     return { pixelCount: pixelCount, points: points, shape: cropAroundPoints(points), photo: '' };
@@ -583,13 +625,14 @@ async function startMapping() {
     map = await mapAllPixels(session);
   } catch (error) {
     if (session !== cameraSession) return;                           // you cancelled it, so there is nothing to say
-    closeCamera();
-    if (error instanceof MappingProblem) {
-      showToast(error.message);
-    } else {
-      console.error(error);
-      showToast('Mapping stopped because of an error. Try again.');
-    }
+    // Stay here, so that you can try again without a new photo
+    let message = 'Something went wrong. Try again, or place the lights by hand.';
+    if (error instanceof MappingProblem) message = error.message;
+    else console.error(error);
+    if (cameraStream !== null) await unlockCamera(cameraStream.getVideoTracks()[0]);
+    if (session !== cameraSession) return;
+    changeSetting('lvl', 255);
+    showLightsStep(message);
     return;
   }
 
@@ -598,8 +641,9 @@ async function startMapping() {
   mapWasChanged();
   updatePictureTab();
   const missingCount = listMissing(map.points).length;
-  if (missingCount === 0) showToast('All ' + map.pixelCount + ' pixels mapped.');
-  else showToast((map.pixelCount - missingCount) + ' of ' + map.pixelCount + ' pixels mapped. Use Fix positions to place the rest.');
+  startFixing();                          // show the result, so that you can check and correct it
+  if (missingCount === 0) showToast('Found all ' + map.pixelCount + ' lights. Check them, then tap Done.');
+  else showToast('Found ' + (map.pixelCount - missingCount) + ' of ' + map.pixelCount + ' lights. Tap where you see the others.');
 }
 
 
@@ -644,6 +688,9 @@ byId('camera-cancel').onclick = closeCamera;
 byId('camera-photo').onclick = takeBannerPhoto;
 byId('camera-skip').onclick = skipPhoto;
 byId('camera-retake').onclick = showPhotoStep;
-byId('camera-crop-done').onclick = showLightsStep;
+byId('camera-crop-done').onclick = function () {
+  turnTallCrop();
+  showLightsStep();
+};
 byId('camera-by-hand').onclick = placeByHand;
 byId('camera-start').onclick = startMapping;

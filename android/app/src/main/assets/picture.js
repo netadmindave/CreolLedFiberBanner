@@ -326,7 +326,7 @@ function startPreview() {
 }
 
 function updatePreview(now) {
-  const canBeSeen = isVisible('control-screen') && isVisible('picture-tab') && map !== null && !cameraIsOpen();
+  const canBeSeen = isVisible('control-screen') && isVisible('picture-tab') && map !== null && !cameraIsOpen() && !editorIsOpen();
   if (!canBeSeen) {
     previewIsRunning = false;
     return;
@@ -337,10 +337,6 @@ function updatePreview(now) {
   lastPreviewTime = now;
 
   const canvas = byId('preview');
-  if (isFixing()) {
-    drawFixScreen(canvas);
-    return;
-  }
   const movie = planMovie();
   previewTime = fraction(previewTime + seconds / movie.seconds);
   if (movie.frames === 1) previewTime = 0;
@@ -362,8 +358,7 @@ function drawPreview(canvas, movie) {
   // At the back: your banner. For a photo or text, also show the scene, very dim.
   pen.fillStyle = '#000';
   pen.fillRect(0, 0, width, height);
-  if (drawingArea) drawBannerPhoto(pen, width, height, 0.8);         // you need to see it well to draw on it
-  else drawBannerPhoto(pen, width, height, 0.3);
+  drawBannerPhoto(pen, width, height, 0.3);
   if (pictureMode !== 'effect') {
     pen.globalAlpha = 0.25;
     pen.drawImage(sceneCanvas, 0, 0, width, height);
@@ -442,6 +437,7 @@ function updatePictureTab() {
   setVisible('has-map', hasMap);
   byId('send-picture').disabled = !mapFits;
   byId('fix-positions').disabled = !mapFits;
+  byId('rotate-banner').disabled = !mapFits;
   if (hasMap && !mapFits) {
     setText('map-warning', 'This map is for ' + map.pixelCount + ' pixels, but the strip is set to ' + settings.cnt + '. Map again.');
   } else {
@@ -455,6 +451,7 @@ function updatePictureTab() {
   const showsEffect = (isArea || pictureMode === 'effect');
   for (const button of byId('mode-buttons').children) setPressed(button, button.dataset.mode === pictureMode);
   setVisible('mode-buttons', !isArea);
+  byId('stage').classList.toggle('draggable', photoCanBeMoved());
   setVisible('photo-tools', !isArea && pictureMode === 'photo');
   setVisible('text-tools', !isArea && pictureMode === 'text');
   setVisible('effect-tools', showsEffect);
@@ -547,10 +544,13 @@ byId('send-picture').onclick = sendPicture;
 
 
 // ---------- Touching the preview ----------
-// What a touch means depends on what you are doing: moving circles (map-fix.js),
-// drawing an area (areas.js), or moving the photo.
+// Tap an area to choose it. Drag a photo to move it.
 
 let dragStart = null;                     // where your finger was at first, or null when it is not on the preview
+
+function photoCanBeMoved() {
+  return pictureMode === 'photo' && selectedArea === -1;
+}
 
 // Where is the finger? Measured in picture widths, like in the map.
 function touchPosition(event) {
@@ -565,26 +565,22 @@ byId('preview').onpointerdown = function (event) {
   byId('preview').setPointerCapture(event.pointerId);                // keep following it, even outside the preview
   const position = touchPosition(event);
   dragStart = { x: position.x, y: position.y, photoX: photoX, photoY: photoY };
-  if (isFixing()) fixTouchStart(position.x, position.y);
-  else if (drawingArea) areaTouchStart(position.x, position.y);
 };
 
 byId('preview').onpointermove = function (event) {
-  if (dragStart === null) return;
+  if (dragStart === null || !photoCanBeMoved()) return;
   const position = touchPosition(event);
-  if (isFixing()) {
-    fixTouchMove(position.x, position.y);
-  } else if (drawingArea) {
-    areaTouchMove(position.x, position.y);
-  } else if (pictureMode === 'photo') {
-    photoX = dragStart.photoX + position.x - dragStart.x;
-    photoY = dragStart.photoY + position.y - dragStart.y;
-  }
+  photoX = dragStart.photoX + position.x - dragStart.x;
+  photoY = dragStart.photoY + position.y - dragStart.y;
 };
 
-function dragEnded() {
-  if (dragStart !== null && drawingArea) areaTouchEnd();
+byId('preview').onpointerup = function (event) {
+  if (dragStart === null) return;
+  const position = touchPosition(event);
+  const wasTap = (Math.hypot(position.x - dragStart.x, position.y - dragStart.y) < 0.03);
   dragStart = null;
-}
-byId('preview').onpointerup = dragEnded;
-byId('preview').onpointercancel = dragEnded;
+  if (wasTap) selectArea(findArea(position.x, position.y));
+};
+
+// The browser cancels a touch when it turns out that you are scrolling
+byId('preview').onpointercancel = function () { dragStart = null; };
