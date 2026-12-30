@@ -1,65 +1,182 @@
 'use strict';
-/* Updates from github.com/netadmindave/CreolLedFiberBanner. The firmware file is signed, and the ESP32
-   checks the signature itself, so a damaged or altered file is refused no matter how it got here. */
+/*
+  UPDATES.JS
+  Installs new versions from https://github.com/netadmindave/CreolLedFiberBanner
 
-let updating = false, latest = null, expectBuild = 0, fetchId = 0;
-const fetches = {}, APP_BUILD = N.appBuild();
+  Every release on GitHub has a small file called update.json. It says which version it is, and it
+  lists the files. We compare its number with the version of the controller and of this app.
 
-function onFetch(id, b64) { const f = fetches[id]; delete fetches[id]; if (f) f(b64); }
-const release = path => new Promise(r => { fetches[++fetchId] = r; N.fetch(fetchId, path); });
-const buildName = b => b ? 'build ' + b : 'a build compiled by hand';
+  The firmware file is signed, and the ESP32 checks the signature itself (see FirmwareUpdate.h). So even if
+  someone gave us a fake file, it would not be installed.
+*/
 
-function updatesDraw() {
-  const app = 'This app is ' + buildName(APP_BUILD) + '. ';
-  $('upInfo').textContent = app + (info.v < 4 ? "The controller's sketch is too old for wireless updates." :
-    'The controller has version ' + info.ver + ', ' + buildName(info.fw) + (info.flash ? ', with ' + info.flash + ' MB of flash.' : '.'));
-  const fw = latest && latest.firmware && latest.firmware[info.chip];
-  $('upFw').hidden = updating || !fw || info.fw >= latest.build || info.v < 4 || !info.ota;
-  $('upApp').hidden = updating || !latest || !APP_BUILD || APP_BUILD >= latest.build || !latest[N.platform || 'android'];
-  $('upCheck').hidden = updating;
+let latestRelease = null;                 // what update.json says
+let updatingFirmware = false;
+let expectedBuild = 0;                    // the version we just installed, so we can check if it started
+
+const APP_BUILD = device.appBuild();
+
+
+// ---------- Downloading ----------
+
+const downloadWaiters = {};
+let lastDownloadNumber = 0;
+
+// Returns the file as base64 text, or an empty text if it did not work
+function download(path) {
+  lastDownloadNumber++;
+  const number = lastDownloadNumber;
+  return new Promise(function (finished) {
+    downloadWaiters[number] = finished;
+    device.fetch(number, path);
+  });
 }
 
-function updatesLinked() {
-  if (expectBuild) {
-    const ok = info.fw === expectBuild;
-    $('upMsg').textContent = ok ? 'The controller is now on build ' + expectBuild + '.' : 'The controller went back to ' + buildName(info.fw) + ', because the update did not start properly.';
-    toast($('upMsg').textContent);
-    expectBuild = 0;
+// The app around us calls this when a download is done
+function downloadFinished(number, base64) {
+  downloadWaiters[number](base64);
+  delete downloadWaiters[number];
+}
+
+
+// ---------- Showing versions and buttons ----------
+
+function describeBuild(build) {
+  if (build === 0) return 'a version compiled by hand';
+  return 'build ' + build;
+}
+
+function controllerCanBeUpdated() {
+  if (latestRelease === null || !controller.canUpdate) return false;
+  const hasFile = (latestRelease.firmware[controller.chip] !== undefined);
+  return hasFile && controller.build < latestRelease.build;
+}
+
+function appCanBeUpdated() {
+  if (latestRelease === null || APP_BUILD === 0) return false;
+  return APP_BUILD < latestRelease.build;
+}
+
+function showVersions() {
+  setText('version-info',
+    'This app is ' + describeBuild(APP_BUILD) + '. ' +
+    'The controller has version ' + controller.version + ', ' + describeBuild(controller.build) +
+    ', with ' + controller.flashMegabytes + ' MB of flash memory.');
+  setVisible('update-controller', controllerCanBeUpdated() && !updatingFirmware);
+  setVisible('update-app', appCanBeUpdated() && !updatingFirmware);
+  setVisible('update-check', !updatingFirmware);
+}
+
+function showUpdateMessage(text) {
+  setText('update-message', text);
+}
+
+
+// ---------- Checking ----------
+
+async function checkForUpdates() {
+  byId('update-check').disabled = true;
+  showUpdateMessage('Checking…');
+  const file = await download('latest/download/update.json');
+  byId('update-check').disabled = false;
+
+  if (file === '') {
+    latestRelease = null;
+    showUpdateMessage("Couldn't get the latest release. Check the internet connection and try again.");
+    showVersions();
+    return;
   }
-  updatesDraw();
+  latestRelease = JSON.parse(atob(file));
+  showVersions();
+  showUpdateMessage(describeFindings());
 }
 
-$('upCheck').onclick = async () => {
-  $('upCheck').disabled = true; $('upMsg').textContent = 'Checking…';
-  const b = await release('latest/download/update.json');
-  $('upCheck').disabled = false;
-  try { latest = JSON.parse(atob(b)); if (!(latest.build > 0)) throw 0; }
-  catch (e) { latest = null; $('upMsg').textContent = "Couldn't get the latest release. Check the internet connection and try again."; updatesDraw(); return; }
-  updatesDraw();
-  const fw = latest.firmware && latest.firmware[info.chip];
-  $('upMsg').textContent = info.v < 4 || !info.ota ? 'Install build ' + latest.build + ' once over USB. After that, updates can come from here.'
-    : !fw ? 'There is no ready-made firmware for the ' + info.chip + '. Update it with Arduino IDE.'
-    : $('upFw').hidden && $('upApp').hidden ? 'Everything is up to date.'
-    : 'Build ' + latest.build + ' is available.' + ($('upFw').hidden ? '' : target.kind === 'wifi' ? ' The lights go dark for a minute or two.' : ' Over Bluetooth this can take several minutes. Wi-Fi is faster.');
-};
+function describeFindings() {
+  if (!controller.canUpdate) {
+    return 'Install the sketch once over USB, together with partitions.csv. After that, updates can come from here.';
+  }
+  if (latestRelease.firmware[controller.chip] === undefined) {
+    return 'There is no ready-made firmware for the ' + controller.chip + '. Update it with Arduino IDE.';
+  }
+  if (!controllerCanBeUpdated() && !appCanBeUpdated()) return 'Everything is up to date.';
 
-$('upFw').onclick = async () => {
-  if (updating || sending || syncing) return toast('Wait for the current transfer to finish.');
-  const fw = latest.firmware[info.chip], build = latest.build, msg = m => $('upMsg').textContent = m;
-  updating = true; N.keepAwake(true); updatesDraw(); mapStop(); fixEnd();
-  try {
-    msg('Downloading build ' + build + '…');
-    const b64 = await release('download/build-' + build + '/' + fw.file);
-    const bytes = b64 ? Uint8Array.from(atob(b64), c => c.charCodeAt(0)) : new Uint8Array(0);
-    if (bytes.length !== fw.size) return msg("The download didn't finish. Try again.");
-    if (!live) return msg('The controller disconnected. Reconnect and try again.');
-    $('upProg').hidden = false; $('upProg').value = 0;
-    const id = 1 + Math.floor(Math.random() * 30000);
-    const ok = await upload(`fwup=${id},${bytes.length},${fw.sig}`, id, bytes, f => {
-      $('upProg').value = f; msg('Updating the controller, ' + Math.floor(f * 100) + '%. Keep it powered and stay close.');
-    });
-    if (ok) { expectBuild = build; msg('Installed. The controller is restarting…'); }
-    else msg('The update was not installed, so the controller keeps its current version. Try again' + (target.kind === 'wifi' ? '.' : ', or switch to Wi-Fi control first.'));
-  } finally { updating = false; $('upProg').hidden = true; N.keepAwake(false); updatesDraw(); }
+  let text = 'Build ' + latestRelease.build + ' is available.';
+  if (controllerCanBeUpdated()) {
+    if (connection.kind === 'wifi') text += ' The lights go dark for a minute or two.';
+    else text += ' Over Bluetooth this can take several minutes. Wi-Fi is faster.';
+  }
+  return text;
+}
+
+
+// ---------- Installing new firmware ----------
+
+async function updateController() {
+  if (updatingFirmware || sendingPicture || sharingMap) {
+    showToast('Wait for the current transfer to finish.');
+    return;
+  }
+  updatingFirmware = true;
+  device.keepAwake(true);
+  showVersions();
+
+  await downloadAndInstall();
+
+  updatingFirmware = false;
+  device.keepAwake(false);
+  setVisible('update-progress', false);
+  showVersions();
+}
+
+async function downloadAndInstall() {
+  const file = latestRelease.firmware[controller.chip];
+  const build = latestRelease.build;
+
+  showUpdateMessage('Downloading build ' + build + '…');
+  const bytes = base64ToBytes(await download('download/build-' + build + '/' + file.file));
+  if (bytes.length !== file.size) {
+    showUpdateMessage("The download didn't finish. Try again.");
+    return;
+  }
+
+  setVisible('update-progress', true);
+  byId('update-progress').value = 0;
+  const id = randomNumber(30000);
+  const announcement = 'fwup=' + [id, bytes.length, file.sig].join(',');
+  const ok = await uploadFile(announcement, id, bytes, function (progress) {
+    byId('update-progress').value = progress;
+    showUpdateMessage('Updating the controller, ' + Math.floor(progress * 100) + '%. Keep it powered and stay close.');
+  });
+
+  if (ok) {
+    expectedBuild = build;
+    showUpdateMessage('Installed. The controller is restarting…');
+  } else {
+    showUpdateMessage('The update was not installed, so the controller keeps its current version. Try again.');
+  }
+}
+
+// connect.js calls this each time we get connected. After an update, we want to know if it worked.
+function checkUpdateResult() {
+  if (expectedBuild !== 0) {
+    let text = 'The controller is now on build ' + expectedBuild + '.';
+    if (controller.build !== expectedBuild) {
+      text = 'The controller went back to ' + describeBuild(controller.build) + ', because the update did not start properly.';
+    }
+    showUpdateMessage(text);
+    showToast(text);
+    expectedBuild = 0;
+  }
+  showVersions();
+}
+
+
+// ---------- Buttons ----------
+
+byId('update-check').onclick = checkForUpdates;
+byId('update-controller').onclick = updateController;
+byId('update-app').onclick = function () {
+  let file = latestRelease.android;
+  if (device.platform === 'windows') file = latestRelease.windows;
+  device.openRelease('download/build-' + latestRelease.build + '/' + file);
 };
-$('upApp').onclick = () => N.openRelease('download/build-' + latest.build + '/' + latest[N.platform || 'android']);

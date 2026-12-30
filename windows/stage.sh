@@ -1,9 +1,13 @@
 #!/bin/bash
-# Puts the app's files together: the shared screens from the Android app plus the Windows-only parts
-set -euo pipefail
-cd "$(dirname "$0")"; D="${1:?destination folder}"
-mkdir -p "$D/ui" "$D/node_modules"
-cp main.js preload.js package.json icon.png "$D/"
-cp ../android/app/src/main/assets/{index.html,map.js,secure.js,updates.js} desktop.js "$D/ui/"
-cp -r node_modules/dns-packet node_modules/@leichtgewicht "$D/node_modules/"
-echo "${BUILD:-0}" > "$D/build.txt"
+# Collects the files of the Windows app in one folder: the page from the Android app, plus the Windows parts.
+# Usage: BUILD=12 ./stage.sh <folder>
+set -euo pipefail                                    # stop at the first error
+cd "$(dirname "$0")"
+FOLDER="${1:?Give the destination folder}"
+
+mkdir -p "$FOLDER/ui" "$FOLDER/node_modules"
+cp main.js preload.js package.json "$FOLDER/"
+cp ../android/app/src/main/assets/* "$FOLDER/ui/"    # the shared page
+cp desktop.js "$FOLDER/ui/"                          # replaces the empty desktop.js of the Android app
+cp -r node_modules/dns-packet node_modules/@leichtgewicht "$FOLDER/node_modules/"
+echo "${BUILD:-0}" > "$FOLDER/build.txt"
