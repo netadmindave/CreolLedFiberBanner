@@ -55,7 +55,7 @@ final class BluetoothLink {
     private static final UUID INFO     = makeAddress(4);             // what the controller can do
     private static final UUID NETWORKS = makeAddress(5);             // Wi-Fi networks that it found
     private static final UUID DATA     = makeAddress(6);             // we write pieces of files here
-    private static final UUID MAP      = makeAddress(7);             // the pixel map, page by page
+    private static final UUID PAGE     = makeAddress(7);             // one page of a file
 
     // The switch that turns the bell on. This address is the same for every Bluetooth device in the world.
     private static final UUID BELL_SWITCH = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
@@ -228,8 +228,8 @@ final class BluetoothLink {
         if (ready) addTask(new Task(NETWORKS, null));
     }
 
-    void readMap() {
-        if (ready) addTask(new Task(MAP, null));
+    void readPage() {
+        if (ready) addTask(new Task(PAGE, null));
     }
 
     private static byte[] textToBytes(String text) {
@@ -315,8 +315,8 @@ final class BluetoothLink {
             listener.onLinkChanged("hello", "");
             return;
         }
-        if (mailbox.equals(INFO) && !text.contains("pats=")) {
-            // We still do not get to see the list of patterns, so the password was wrong
+        if (mailbox.equals(INFO) && !text.contains("max=")) {
+            // We still do not get to see the list of what it can do, so the password was wrong
             waitingTasks.clear();
             listener.onLinkChanged("denied", "");
             return;
@@ -324,7 +324,7 @@ final class BluetoothLink {
 
         if (mailbox.equals(INFO)) listener.onTextArrived("info", text);
         if (mailbox.equals(NETWORKS)) listener.onTextArrived("nets", text);
-        if (mailbox.equals(MAP)) listener.onTextArrived("map", text);
+        if (mailbox.equals(PAGE)) listener.onTextArrived("page", text);
         if (mailbox.equals(STATE)) {
             listener.onTextArrived("state", text);
             if (!ready) {
@@ -345,7 +345,7 @@ final class BluetoothLink {
 
     private void serviceFound() {
         service = connection.getService(SERVICE);
-        boolean complete = (service != null && service.getCharacteristic(MAP) != null
+        boolean complete = (service != null && service.getCharacteristic(PAGE) != null
                             && service.getCharacteristic(STATE) != null);
 
         // Android remembers the mailboxes of a device. If the ESP32 got new firmware, they may have changed.

@@ -7,8 +7,8 @@
 
       GET  /info     what this controller can do (or a challenge, for someone who has not logged in)
       GET  /status   all current settings. The address is /state, a shorter word for the same thing.
-      GET  /map      one page of the pixel map
-      POST /set      do a command, such as "pat=4;spd=60"
+      GET  /page     one page of a file (see Storage.h)
+      POST /set      do a command, such as "play=2;bri=200"
       POST /data     receive a piece of a file
 
   GET means "give me something", POST means "here is something for you".
@@ -88,8 +88,8 @@ void answerStatus() {
   if (requestIsAllowed("/state")) sendSharedText(statusText);
 }
 
-void answerMap() {
-  if (requestIsAllowed("/map")) sendSharedText(mapPage);
+void answerPage() {
+  if (requestIsAllowed("/page")) sendSharedText(pageText);
 }
 
 void answerSet() {
@@ -150,7 +150,7 @@ void webTask(void *unused) {
   webServer.on("/",      HTTP_GET,  answerHome);
   webServer.on("/info",  HTTP_GET,  answerInfo);
   webServer.on("/state", HTTP_GET,  answerStatus);
-  webServer.on("/map",   HTTP_GET,  answerMap);
+  webServer.on("/page",  HTTP_GET,  answerPage);
   webServer.on("/set",   HTTP_POST, answerSet);
   webServer.on("/data",  HTTP_POST, answerData);
   webServer.begin();

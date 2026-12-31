@@ -20,7 +20,7 @@ interface LinkListener {
      */
     void onLinkChanged(String state, String message);
 
-    /** The controller sent a text. what is "info", "state", "nets" or "map". */
+    /** The controller sent a text. what is "info", "state", "nets" or "page". */
     void onTextArrived(String what, String text);
 
     /** The last message reached the controller, or it did not. */

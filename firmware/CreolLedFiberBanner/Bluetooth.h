@@ -8,12 +8,12 @@
     Every box has a long number called a UUID, so that apps can find the right one.
 
       Box      The app can...    What is in it
-      COMMAND  write             a command, such as "pat=4;spd=60"
+      COMMAND  write             a command, such as "play=2;bri=200"
       DATA     write             a piece of a file (see Uploads.h)
       STATUS   read, listen      all current settings
       INFO     read              what this controller can do
       NETWORKS read              the Wi-Fi networks that were found
-      MAP      read              one page of the pixel map
+      PAGE     read              one page of a file (see Storage.h)
 
     "Listen" means that we can ring a bell when the contents change.
 */
@@ -32,13 +32,13 @@
 #define INFO_UUID      "7a1e0004-5c3b-4f0e-9a52-6e656f706978"
 #define NETWORKS_UUID  "7a1e0005-5c3b-4f0e-9a52-6e656f706978"
 #define DATA_UUID      "7a1e0006-5c3b-4f0e-9a52-6e656f706978"
-#define MAP_UUID       "7a1e0007-5c3b-4f0e-9a52-6e656f706978"
+#define PAGE_UUID      "7a1e0007-5c3b-4f0e-9a52-6e656f706978"
 
 BLEServer *bluetoothServer = NULL;
 BLECharacteristic *statusBox = NULL;
 BLECharacteristic *infoBox = NULL;
 BLECharacteristic *networksBox = NULL;
-BLECharacteristic *mapBox = NULL;
+BLECharacteristic *pageBox = NULL;
 
 volatile bool appIsConnected = false;
 volatile bool shouldAdvertise = false;   // "advertise" = tell nearby devices that we are here
@@ -56,14 +56,14 @@ void putInBox(BLECharacteristic *box, const char *text) {
 
 // Empties all boxes except for a greeting with a new challenge. Nothing private is left to read.
 void lockBluetooth() {
-  if (mapBox == NULL) return;            // Bluetooth has not been started yet
+  if (pageBox == NULL) return;            // Bluetooth has not been started yet
   lockShared();
   startSession(bluetoothSession);
   writeHello(bluetoothSession);
   putInBox(infoBox, helloText);
   putInBox(statusBox, "locked=1");
   putInBox(networksBox, "");
-  putInBox(mapBox, "");
+  putInBox(pageBox, "");
   unlockShared();
 }
 
@@ -149,7 +149,7 @@ void startBluetooth() {
   statusBox = service->createCharacteristic(STATUS_UUID, READ | LISTEN);
   infoBox = service->createCharacteristic(INFO_UUID, READ);
   networksBox = service->createCharacteristic(NETWORKS_UUID, READ);
-  mapBox = service->createCharacteristic(MAP_UUID, READ);
+  pageBox = service->createCharacteristic(PAGE_UUID, READ);
 
   lockBluetooth();
   service->start();
@@ -165,9 +165,9 @@ void startBluetooth() {
 // Things that loop() does all the time
 // ------------------------------------------------------------------------------------------
 
-void showMapPageOverBluetooth() {
+void showPageOverBluetooth() {
   lockShared();
-  if (bluetoothSession.loggedIn) putInBox(mapBox, mapPage);
+  if (bluetoothSession.loggedIn) putInBox(pageBox, pageText);
   unlockShared();
 }
 

@@ -8,16 +8,8 @@
 const COLOR_ORDERS = ['GRB', 'RGB', 'BRG', 'RBG', 'GBR', 'BGR',
                       'GRBW', 'RGBW', 'BRGW', 'RBGW', 'GBRW', 'BGRW'];
 
-const CURRENT_LIMITS = [250, 500, 1000, 1500, 2000, 3000, 5000, 10000, 20000, 0];     // in mA, 0 = no limit
-
 
 // ---------- Building the tab, once per connection ----------
-
-function describeCurrent(milliamps) {
-  if (milliamps === 0) return 'No limit';
-  if (milliamps >= 1000) return milliamps / 1000 + ' A';
-  return milliamps + ' mA';
-}
 
 function buildSetupTab() {
   const pins = byId('pins');
@@ -35,11 +27,7 @@ function buildSetupTab() {
     orders.add(new Option(COLOR_ORDERS[i], i));
   }
 
-  const limits = byId('current-limit');
-  limits.textContent = '';
-  for (const limit of CURRENT_LIMITS) {
-    limits.add(new Option(describeCurrent(limit), limit));
-  }
+  buildPowerSetup();
 
   let note = 'Pins on this ' + controller.chip + " that are safe to use. Move the strip's data wire to match.";
   if (controller.chip === 'ESP32-C5') note += " 27 is the RGB LED on Espressif's own board, which is handy for a first test.";
@@ -58,16 +46,7 @@ function updateSetupTab() {
   }
   byId('color-order').value = settings.ord;
 
-  // If the limit is not one of our choices, add it, so that the box is not empty
-  const limits = byId('current-limit');
-  limits.value = settings.ma;
-  if (limits.value !== settings.ma) {
-    limits.add(new Option(describeCurrent(Number(settings.ma)), settings.ma));
-    limits.value = settings.ma;
-  }
-
-  const testing = (currentPattern().name === 'Strip test');
-  setText('strip-test', testing ? 'Stop strip test' : 'Show strip test');
+  setText('strip-test', stripTestIsOn ? 'Stop strip test' : 'Show strip test');
 }
 
 
@@ -82,6 +61,9 @@ function changeCount(newCount) {
   }
   changeSetting('cnt', newCount);
   byId('count').value = newCount;
+  fitMapToStrip();
+  layoutChanged();
+  if (stripTestIsOn) showStripTest();
 }
 
 byId('count-minus').onclick = function () { changeCount(Number(settings.cnt) - 1); };
@@ -94,18 +76,25 @@ byId('count').onkeydown = function (event) {
 
 // ---------- The other controls ----------
 
-let patternBeforeTest = 0;
+let stripTestIsOn = false;
 
-byId('strip-test').onclick = function () {
-  if (currentPattern().name === 'Strip test') {
-    changeSetting('pat', patternBeforeTest);
-    return;
-  }
-  patternBeforeTest = Number(settings.pat);
-  const test = controller.patterns.findIndex(function (pattern) { return pattern.name === 'Strip test'; });
-  changeSetting('on', 1);
-  changeSetting('pat', test);
-};
+// The first pixel is green, the last is red, every 10th is blue, and the others are white
+function showStripTest() {
+  const count = Number(settings.cnt);
+  const colors = new Array(count).fill(WHITE);
+  for (let i = 9; i < count; i += 10) colors[i] = BLUE;
+  colors[count - 1] = RED;
+  colors[0] = GREEN;
+  showTestLights(colors, 90);
+}
+
+function switchStripTest(on) {
+  stripTestIsOn = on;
+  if (on) showStripTest();
+  else stopTestLights();
+  updateSetupTab();
+}
+
+byId('strip-test').onclick = function () { switchStripTest(!stripTestIsOn); };
 
 byId('color-order').onchange = function () { changeSetting('ord', byId('color-order').value); };
-byId('current-limit').onchange = function () { changeSetting('ma', byId('current-limit').value); };

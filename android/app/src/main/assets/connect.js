@@ -110,10 +110,13 @@ function connectionReady() {
   remember('lastConnection', connection);
   setText('connect-error', '');
   setVisible('wifi-list', false);
+  nextLoadTime = 0;
+  if (!needsUpdate()) useCopies();
   showControlScreen(true);
+  openTab(needsUpdate() ? 'setup-tab' : 'lights-tab');
   updateScreen();
-  loadMap();
   checkUpdateResult();
+  if (needsUpdate()) checkForUpdates();
 }
 
 function connectionLost(message) {
@@ -130,9 +133,18 @@ function cleanUpAfterConnection() {
   connected = false;
   clearMessages();
   closeCamera();
-  stopFixing();
-  stopDrawingArea();
+  closeCrop();
+  leaveLightEditor();
+  leaveAreaEditor();
+  leaveAlign(false);
+  leaveSequenceEditor();
+  closeQuestion(null);
   closeColorTest();
+  closeMeasuring();
+  correctionColor = '';
+  stripTestIsOn = false;
+  clearInterval(draftTimer);
+  clearInterval(testLightsTimer);
   closeWifiSheet();
   closeLoginSheet();
 }
@@ -173,9 +185,14 @@ function backPressed() {
   if (isVisible('wifi-sheet')) { closeWifiSheet(); return true; }
   if (isVisible('color-test-sheet')) { closeColorTest(); return true; }
   if (isVisible('camera-screen')) { closeCamera(); return true; }
-  if (isFixing()) { stopFixing(); return true; }
-  if (drawingArea) { stopDrawingArea(); return true; }
-  if (isVisible('control-screen') && !isVisible('lights-tab')) { openTab('lights-tab'); return true; }
+  if (isVisible('question-sheet')) { closeQuestion(null); return true; }
+  if (isVisible('measure-sheet')) { closeMeasuring(); return true; }
+  if (isVisible('crop-screen')) { closeCrop(); return true; }
+  if (editorTool === LIGHT_TOOL) { finishLightEditor(); return true; }
+  if (editorTool === AREA_TOOL) { leaveAreaEditor(); return true; }
+  if (editorTool === ALIGN_TOOL) { leaveAlign(false); return true; }
+  if (isEditingSequence()) { leaveSequenceEditor(); return true; }
+  if (isVisible('control-screen') && !isVisible('lights-tab') && !needsUpdate()) { openTab('lights-tab'); return true; }
   return false;
 }
 
@@ -198,16 +215,28 @@ function openTab(id) {
     setVisible(button.dataset.tab, isThisOne);
   }
   window.scrollTo(0, 0);
-  if (id === 'picture-tab') {
-    updatePictureTab();
+  if (id !== 'setup-tab' && stripTestIsOn) switchStripTest(false);
+  if (id !== 'setup-tab') showCorrectionColor('');                   // stop showing white or gold on all lights
+}
+
+// This app needs firmware that knows about sequences. Older firmware can only be updated.
+function needsUpdate() {
+  return controller.language < 7;
+}
+
+function tabWasTapped(id) {
+  if (needsUpdate()) {
+    showToast('Update the controller first.');
+  } else if (isEditingSequence()) {
+    showToast('Save your sequence first, or tap Cancel.');
   } else {
-    stopFixing();
-    stopDrawingArea();
+    openTab(id);
+    updateScreen();
   }
 }
 
 for (const button of tabButtons) {
-  button.onclick = function () { openTab(button.dataset.tab); };
+  button.onclick = function () { tabWasTapped(button.dataset.tab); };
 }
 
 function updateHeader() {

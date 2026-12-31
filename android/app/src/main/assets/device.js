@@ -21,13 +21,14 @@ const PRETEND_DEVICE = {
   connect: function (kind, id) {},        // kind is 'ble' (Bluetooth) or 'wifi'
   login: function (key) {},
   disconnect: function () {},
-  send: function (command) {},            // for example 'pat=4;spd=60'
+  send: function (command) {},            // for example 'play=2;bri=200'
   sendData: function (base64) {},         // a piece of a file
   readNets: function () {},               // ask for the Wi-Fi networks that were found
-  readMap: function () {},                // ask for a page of the map
+  readPage: function () {},               // ask for a page of a file (see storage.js)
   keepAwake: function (on) {},            // keep the screen on
   fetch: function (number, path) {},      // download a file from GitHub
-  openRelease: function (path) {}         // open a download in the web browser
+  openRelease: function (path) {},        // open a download in the web browser
+  saveFile: function (name, text) {}      // save a file on this device. You choose where.
 };
 const device = window.Native || PRETEND_DEVICE;
 

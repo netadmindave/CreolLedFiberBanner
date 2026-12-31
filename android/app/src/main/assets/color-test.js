@@ -23,15 +23,11 @@ const COLOR_BUTTONS = [
 // 15 seconds of silence, so we repeat the request every 5 seconds.
 function lightNumber(number) {
   clearInterval(colorTestTimer);
-  changeSetting('raw', number);
-  colorTestTimer = setInterval(function () { changeSetting('raw', number); }, 5000);
+  sendCommand('raw', number);
+  colorTestTimer = setInterval(function () { sendCommand('raw', number); }, 5000);
 }
 
 function startColorTest() {
-  if (controller.language < 6) {
-    showToast('Update the controller first. This version cannot do the test yet.');
-    return;
-  }
   colorsSeen = '';
   setVisible('color-test-sheet', true);
   askForColor();
@@ -52,14 +48,6 @@ function askForColor() {
     button.style.color = '#111';
     answers.append(button);
   }
-}
-
-function makeAnswer(text, whenTapped) {
-  const button = document.createElement('button');
-  button.className = 'button grow';
-  button.textContent = text;
-  button.onclick = whenTapped;
-  return button;
 }
 
 function colorAnswered(letter) {
@@ -98,7 +86,7 @@ function closeColorTest() {
   if (!isVisible('color-test-sheet')) return;
   clearInterval(colorTestTimer);
   setVisible('color-test-sheet', false);
-  if (connected) changeSetting('raw', -1);                           // back to the normal pattern
+  if (connected) sendCommand('raw', -1);                             // back to the sequence
 }
 
 byId('color-test-start').onclick = startColorTest;

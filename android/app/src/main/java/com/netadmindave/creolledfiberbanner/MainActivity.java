@@ -21,6 +21,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import org.json.JSONObject;
 
 /**
@@ -53,7 +55,8 @@ public final class MainActivity extends Activity implements LinkListener {
     private static final int ASK_BLUETOOTH_PERMISSION = 1;
     private static final int ASK_BLUETOOTH_ON = 2;
     private static final int ASK_CAMERA_PERMISSION = 3;
-    private static final int ASK_FOR_PICTURE = 4;
+    private static final int ASK_FOR_FILE = 4;
+    private static final int ASK_WHERE_TO_SAVE = 5;
 
     private WebView page;
     private boolean pageLoaded = false;
@@ -90,7 +93,7 @@ public final class MainActivity extends Activity implements LinkListener {
     // The app is no longer visible. Disconnect, so that another phone can connect.
     @Override protected void onStop() {
         super.onStop();
-        if (choosingPicture) return;                      // you will be right back
+        if (choosingFile) return;                      // you will be right back
         stopEverything();
         callPage("appClosed");
     }
@@ -163,11 +166,11 @@ public final class MainActivity extends Activity implements LinkListener {
     }
 
 
-    // ---------- The camera, and choosing a picture ----------
+    // ---------- The camera, and choosing a file ----------
 
     private PermissionRequest cameraRequest = null;       // the page waits for our answer
-    private ValueCallback<Uri[]> pictureRequest = null;   // the page waits for a picture
-    private boolean choosingPicture = false;
+    private ValueCallback<Uri[]> fileRequest = null;   // the page waits for a file
+    private boolean choosingFile = false;
 
     private final class PageHelper extends WebChromeClient {
 
@@ -190,28 +193,32 @@ public final class MainActivity extends Activity implements LinkListener {
         }
 
         @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
-            answerPictureRequest(null);                   // in case an older request is still open
-            pictureRequest = callback;
-            Intent choosePicture = new Intent(Intent.ACTION_GET_CONTENT);
-            choosePicture.addCategory(Intent.CATEGORY_OPENABLE);
-            choosePicture.setType("image/*");
+            answerFileRequest(null);                   // in case an older request is still open
+            fileRequest = callback;
+            Intent chooseFile = new Intent(Intent.ACTION_GET_CONTENT);
+            chooseFile.addCategory(Intent.CATEGORY_OPENABLE);
+            // The page says what it wants: a picture or a backup. Many phones do not recognize a backup,
+            // so for that we show all files.
+            String[] types = params.getAcceptTypes();
+            boolean wantsPicture = (types.length > 0 && types[0].startsWith("image/"));
+            chooseFile.setType(wantsPicture ? "image/*" : "*/*");
             try {
-                choosingPicture = true;
-                startActivityForResult(choosePicture, ASK_FOR_PICTURE);
+                choosingFile = true;
+                startActivityForResult(chooseFile, ASK_FOR_FILE);
                 return true;
-            } catch (RuntimeException error) {            // this phone has no app to choose pictures
-                choosingPicture = false;
-                pictureRequest = null;
+            } catch (RuntimeException error) {            // this phone has no app to choose files
+                choosingFile = false;
+                fileRequest = null;
                 return false;
             }
         }
     }
 
-    private void answerPictureRequest(Uri picture) {
-        if (pictureRequest == null) return;
-        Uri[] answer = (picture == null) ? null : new Uri[] { picture };
-        pictureRequest.onReceiveValue(answer);
-        pictureRequest = null;
+    private void answerFileRequest(Uri file) {
+        if (fileRequest == null) return;
+        Uri[] answer = (file == null) ? null : new Uri[] { file };
+        fileRequest.onReceiveValue(answer);
+        fileRequest = null;
     }
 
     private void answerCameraRequest() {
@@ -219,6 +226,39 @@ public final class MainActivity extends Activity implements LinkListener {
         if (hasPermission(Manifest.permission.CAMERA)) cameraRequest.grant(cameraRequest.getResources());
         else cameraRequest.deny();
         cameraRequest = null;
+    }
+
+
+    // ---------- Saving a file ----------
+    // Android asks you where to save it. Until you have chosen, we keep the text here.
+
+    private String textToSave = "";
+
+    private void askWhereToSave(String name, String text) {
+        textToSave = text;
+        Intent chooseFolder = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        chooseFolder.addCategory(Intent.CATEGORY_OPENABLE);
+        chooseFolder.setType("application/json");
+        chooseFolder.putExtra(Intent.EXTRA_TITLE, name);
+        try {
+            choosingFile = true;
+            startActivityForResult(chooseFolder, ASK_WHERE_TO_SAVE);
+        } catch (RuntimeException error) {
+            choosingFile = false;
+            callPage("showToast", "This device has no app to save files.");
+        }
+    }
+
+    private void writeFile(Uri destination) {
+        try {
+            OutputStream output = getContentResolver().openOutputStream(destination);
+            output.write(textToSave.getBytes(StandardCharsets.UTF_8));
+            output.close();
+            callPage("showToast", "Saved.");
+        } catch (IOException error) {
+            callPage("showToast", "The file couldn't be saved.");
+        }
+        textToSave = "";
     }
 
 
@@ -297,9 +337,13 @@ public final class MainActivity extends Activity implements LinkListener {
     @Override protected void onActivityResult(int question, int result, Intent data) {
         boolean ok = (result == RESULT_OK);
         if (question == ASK_BLUETOOTH_ON && ok && searching) searchWithBluetooth();
-        if (question == ASK_FOR_PICTURE) {
-            choosingPicture = false;
-            answerPictureRequest(ok && data != null ? data.getData() : null);
+        if (question == ASK_FOR_FILE) {
+            choosingFile = false;
+            answerFileRequest(ok && data != null ? data.getData() : null);
+        }
+        if (question == ASK_WHERE_TO_SAVE) {
+            choosingFile = false;
+            if (ok && data != null) writeFile(data.getData());
         }
     }
 
@@ -348,7 +392,7 @@ public final class MainActivity extends Activity implements LinkListener {
     // ---------- From the page to the phone ----------
 
     /**
-     * The page can call these functions, for example Native.send("pat=4").
+     * The page can call these functions, for example Native.send("play=2").
      *
      * It calls them on a thread of its own. That is why almost every one of them does its work inside
      * runOnUiThread: this passes the work on to the main thread.
@@ -420,11 +464,11 @@ public final class MainActivity extends Activity implements LinkListener {
             });
         }
 
-        @JavascriptInterface public void readMap() {
+        @JavascriptInterface public void readPage() {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
-                    if (usingWifi) wifi.readMap();
-                    else bluetooth.readMap();
+                    if (usingWifi) wifi.readPage();
+                    else bluetooth.readPage();
                 }
             });
         }
@@ -454,6 +498,13 @@ public final class MainActivity extends Activity implements LinkListener {
                     callPage("downloadFinished", number, base64);
                 }
             }).start();
+        }
+
+        // Saves a text as a file, in a place that you choose
+        @JavascriptInterface public void saveFile(final String name, final String text) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { askWhereToSave(name, text); }
+            });
         }
 
         // Opens a download in the web browser, which then offers to install it

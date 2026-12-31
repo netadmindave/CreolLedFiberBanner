@@ -16,12 +16,12 @@
 
 #define DEFAULT_PIN        4        // the ESP32 pin that the strip's data wire is connected to
 #define DEFAULT_COUNT      30       // how many pixels are on the strip
-#define DEFAULT_MILLIAMPS  500      // the most current the LEDs may use (0 = no limit)
+#define DEFAULT_SUPPLY     500      // the rating of the 5 V power supply, in mA. A USB port gives 500.
 #define DEFAULT_PASSWORD   "creol"  // change this in the app, not here
 #define MAX_PIXELS         1000     // the longest strip we reserve memory for
 
 // The version. GitHub fills in the build number. 0 means "compiled by hand in Arduino IDE".
-#define FIRMWARE_VERSION   "1.0"
+#define FIRMWARE_VERSION   "2.0"
 #ifndef FW_BUILD
 #define FW_BUILD           0
 #endif
@@ -84,38 +84,42 @@ const char *COLOR_ORDERS[] = {"GRB", "RGB", "BRG", "RBG", "GBR", "BGR",
 const int COLOR_ORDER_COUNT = 12;
 const int FIRST_ORDER_WITH_WHITE = 6;
 
-#define SETTINGS_FORMAT 1    // raise this number if the struct below ever changes
+#define SETTINGS_FORMAT 2    // raise this number if the struct below ever changes
 
 struct Settings {
   uint8_t  format;           // which version of this form was saved
   uint8_t  lightsOn;         // 1 = on, 0 = off
   uint8_t  brightness;       // 1 to 255
-  uint8_t  pattern;          // which animation (its position in the list in Patterns.h)
-  uint8_t  speed;            // 1 to 100
-  uint8_t  size;             // 1 to 100 (what it means depends on the pattern)
-  uint8_t  reversed;         // 1 = run the pattern from the far end
   uint8_t  pin;              // the ESP32 pin that sends data to the strip
   uint8_t  colorOrder;       // its position in the list COLOR_ORDERS
+  uint8_t  correctRed;       // color correction: how much of each color to use, 10 to 100 percent
+  uint8_t  correctGreen;
+  uint8_t  correctBlue;
   uint16_t pixelCount;       // how many pixels are on the strip
-  uint16_t maxMilliamps;     // current limit for the LEDs, 0 = no limit
-  uint32_t color1;           // written as 0xRRGGBB, two digits each for red, green and blue
-  uint32_t color2;
+  uint16_t playing;          // the number of the sequence that is playing (see Show.h)
+  uint32_t supplyMilliamps;  // the rating of the power supply
+
+  // The current that everything draws (see Power.h)
+  uint16_t espMilliamps;     // the ESP32 itself, in mA
+  uint16_t idleCurrent;      // one dark pixel, in hundredths of a mA
+  uint16_t redCurrent;       // the red LED of one pixel at full brightness, also in hundredths of a mA
+  uint16_t greenCurrent;
+  uint16_t blueCurrent;
 };
 
 Settings settings = {
   SETTINGS_FORMAT,
   1,                         // lights on
   128,                       // half brightness
-  4,                         // pattern 4 is Rainbow
-  40,                        // speed
-  40,                        // size
-  0,                         // not reversed
   DEFAULT_PIN,
   0,                         // color order GRB
+  100, 100, 100,             // no color correction
   DEFAULT_COUNT,
-  DEFAULT_MILLIAMPS,
-  0xFF6A00,                  // color 1, orange
-  0x0050FF                   // color 2, blue
+  1,                         // sequence 1
+  DEFAULT_SUPPLY,
+  120,                       // typical values, until you measure your own
+  100,                       // 1 mA
+  2000, 2000, 2000           // 20 mA
 };
 
 
@@ -128,13 +132,38 @@ Preferences notebook;
 bool settingsNeedSaving = false;
 uint32_t settingsChangedTime = 0;
 
+// Version 1.0 of this program saved a different form. We take over what still makes sense.
+struct OldSettings {
+  uint8_t  format, lightsOn, brightness, pattern, speed, size, reversed, pin, colorOrder;
+  uint16_t pixelCount, maxMilliamps;
+  uint32_t color1, color2;
+};
+
+void loadOldSettings() {
+  OldSettings old;
+  if (notebook.getBytesLength("cfg") != sizeof(old)) return;
+  notebook.getBytes("cfg", &old, sizeof(old));
+  if (old.pixelCount < 1 || old.pixelCount > MAX_PIXELS) return;
+  if (old.colorOrder >= COLOR_ORDER_COUNT || !isSafePin(old.pin)) return;
+  settings.lightsOn = old.lightsOn;
+  settings.brightness = old.brightness;
+  settings.pin = old.pin;
+  settings.colorOrder = old.colorOrder;
+  settings.pixelCount = old.pixelCount;
+  // The old limit was for the pixels alone. The new one includes the ESP32, and we use 80% of the rating.
+  if (old.maxMilliamps > 0) settings.supplyMilliamps = (old.maxMilliamps + settings.espMilliamps) * 10 / 8;
+}
+
 void loadSettings() {
   notebook.begin("neopixel", false);     // the project's first name, kept so that old settings still load
 
   Settings saved;
-  bool sizeMatches = notebook.getBytesLength("cfg") == sizeof(saved);
-  if (!sizeMatches) return;              // nothing saved yet, so keep the starting values
-  notebook.getBytes("cfg", &saved, sizeof(saved));
+  bool sizeMatches = notebook.getBytesLength("cfg2") == sizeof(saved);
+  if (!sizeMatches) {                    // nothing saved by this version yet
+    loadOldSettings();
+    return;
+  }
+  notebook.getBytes("cfg2", &saved, sizeof(saved));
 
   // Only trust what we read if every value makes sense
   if (saved.format != SETTINGS_FORMAT) return;
@@ -156,7 +185,7 @@ void saveSettingsIfChanged() {
   if (!settingsNeedSaving) return;
   if (millis() - settingsChangedTime < 2000) return;
   settingsNeedSaving = false;
-  notebook.putBytes("cfg", &settings, sizeof(settings));
+  notebook.putBytes("cfg2", &settings, sizeof(settings));
 }
 
 

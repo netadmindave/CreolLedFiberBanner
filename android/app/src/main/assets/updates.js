@@ -58,6 +58,9 @@ function appCanBeUpdated() {
 }
 
 function showVersions() {
+  setVisible('update-needed', needsUpdate());
+  setVisible('strip-settings', !needsUpdate());
+  setVisible('backup-box', !needsUpdate());
   setText('version-info',
     'This app is ' + describeBuild(APP_BUILD) + '. ' +
     'The controller has version ' + controller.version + ', ' + describeBuild(controller.build) +
@@ -112,7 +115,7 @@ function describeFindings() {
 // ---------- Installing new firmware ----------
 
 async function updateController() {
-  if (updatingFirmware || sendingPicture || sharingMap) {
+  if (updatingFirmware || transferRunning) {
     showToast('Wait for the current transfer to finish.');
     return;
   }
@@ -143,12 +146,12 @@ async function downloadAndInstall() {
   byId('update-progress').value = 0;
   const id = randomNumber(30000);
   const announcement = 'fwup=' + [id, bytes.length, file.sig].join(',');
-  const ok = await uploadFile(announcement, id, bytes, function (progress) {
+  const result = await uploadFile(announcement, id, bytes, function (progress) {
     byId('update-progress').value = progress;
     showUpdateMessage('Updating the controller, ' + Math.floor(progress * 100) + '%. Keep it powered and stay close.');
   });
 
-  if (ok) {
+  if (result === 'ok') {
     expectedBuild = build;
     showUpdateMessage('Installed. The controller is restarting…');
   } else {

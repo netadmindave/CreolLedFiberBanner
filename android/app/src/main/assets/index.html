@@ -54,139 +54,142 @@
     </div>
     <div class="tabs" role="tablist">
       <button role="tab" data-tab="lights-tab" aria-selected="true">Lights</button>
-      <button role="tab" data-tab="picture-tab" aria-selected="false">Picture</button>
+      <button role="tab" data-tab="photo-tab" aria-selected="false">Photo</button>
       <button role="tab" data-tab="setup-tab" aria-selected="false">Setup</button>
     </div>
   </header>
 
   <!-- ---------------- Tab 1: Lights ---------------- -->
-  <!-- data-setting tells the program which setting a slider belongs to -->
   <section id="lights-tab">
-    <div class="slider-box">
-      <div class="row"><label for="brightness">Brightness</label><output id="brightness-value"></output></div>
-      <input type="range" id="brightness" data-setting="bri" min="13" max="255">
+    <div class="card" id="password-reminder" hidden>
+      <span class="grow">This banner still uses the default password. Anyone nearby could take control.</span>
+      <button class="button small" id="password-reminder-go">Change it</button>
     </div>
+    <div class="stage"><canvas id="lights-preview"></canvas></div>
 
-    <h2>Pattern</h2>
-    <div class="tile-grid" id="pattern-tiles"></div>
-
-    <div class="slider-box" id="speed-box">
-      <div class="row"><label for="speed">Speed</label><output id="speed-value"></output></div>
-      <input type="range" id="speed" data-setting="spd" min="1" max="100">
-    </div>
-    <div class="slider-box" id="size-box">
-      <div class="row"><label for="size" id="size-label">Size</label><output id="size-value"></output></div>
-      <input type="range" id="size" data-setting="siz" min="1" max="100">
-    </div>
-    <div class="row space-above" id="reverse-box">
-      <span class="grow label" id="reverse-label">Reverse direction</span>
-      <button class="switch" id="reverse-switch" role="switch" aria-labelledby="reverse-label"><i></i></button>
-    </div>
-
-    <div id="color-box">
-      <h2>Color</h2>
-      <div class="color-choice" id="color-choice">
-        <button data-color="c1"><i></i>Color 1</button>
-        <button data-color="c2"><i></i>Color 2</button>
-      </div>
-      <div class="swatches" id="swatches"></div>
+    <!-- Choosing what to play -->
+    <div id="sequence-list-box">
+      <p class="space-above" id="power-line"></p>
       <div class="slider-box">
-        <label for="hue">Hue</label>
-        <input type="range" id="hue" class="rainbow" min="0" max="359">
+        <div class="row"><label for="brightness">Brightness</label><output id="brightness-value"></output></div>
+        <input type="range" id="brightness" min="13" max="255">
       </div>
-      <div class="slider-box">
-        <label for="saturation">Saturation</label>
-        <input type="range" id="saturation" min="0" max="100">
+
+      <h2>Sequences</h2>
+      <div id="sequence-list"></div>
+      <button class="button" id="new-sequence">+ New sequence</button>
+
+      <h2>Areas</h2>
+      <p>An area is a group of lights, such as a word or a logo. Each sequence can do something different with it.</p>
+      <div class="area-buttons" id="area-buttons"></div>
+      <button class="button" id="new-area">+ New area</button>
+    </div>
+
+    <!-- Changing a sequence (sequence-editor.js) -->
+    <div id="sequence-editor" hidden>
+      <input class="field space-above" id="sequence-name" maxlength="40" autocomplete="off" aria-label="Name of the sequence">
+
+      <h2>Which area?</h2>
+      <div class="area-buttons" id="edited-area-buttons"></div>
+      <p id="look-shared-with"></p>
+
+      <div id="like-background">
+        <p>This area looks like the background.</p>
+        <button class="button" id="own-look">Give it its own look</button>
+      </div>
+
+      <div id="look-tools">
+        <h2>Effect</h2>
+        <div class="tile-grid" id="effect-tiles"></div>
+
+        <div id="color-set-box">
+          <h2>Colors</h2>
+          <div class="tile-grid" id="color-sets"></div>
+        </div>
+
+        <div id="color-tools">
+          <div class="color-choice space-above" id="part-colors"></div>
+          <div class="row" id="color-count">
+            <button class="button small" id="color-add">+ Add a color</button>
+            <button class="button small" id="color-remove">Remove this one</button>
+          </div>
+          <div class="swatches space-above" id="swatches"></div>
+          <div class="slider-box"><label for="hue">Hue</label><input type="range" id="hue" class="rainbow" min="0" max="359"></div>
+          <div class="slider-box"><label for="saturation">Saturation</label><input type="range" id="saturation" min="0" max="100"></div>
+          <div class="slider-box"><label for="value">Lightness of this color</label><input type="range" id="value" min="0" max="100"></div>
+        </div>
+
+        <div class="slider-box" id="direction-box">
+          <span class="label">Direction</span>
+          <div class="direction-buttons" id="direction-buttons"></div>
+        </div>
+        <div class="slider-box" id="speed-box">
+          <div class="row"><label for="part-speed">Speed</label><output id="part-speed-value"></output></div>
+          <input type="range" id="part-speed" min="1" max="100">
+        </div>
+        <div class="slider-box" id="size-box">
+          <div class="row"><label for="part-size" id="size-label"></label><output id="part-size-value"></output></div>
+          <input type="range" id="part-size" min="1" max="100">
+        </div>
+        <div class="slider-box" id="part-brightness-box">
+          <div class="row"><label for="part-brightness">Brightness of this area</label><output id="part-brightness-value"></output></div>
+          <input type="range" id="part-brightness" min="1" max="100">
+        </div>
+
+        <div class="row wrap space-above">
+          <button class="button" id="look-share">Share this look with other areas</button>
+          <button class="button" id="look-remove">Make it like the background</button>
+        </div>
+      </div>
+
+      <div class="row wrap space-above">
+        <button class="button small" id="sequence-copy">Make a copy</button>
+        <button class="button small" id="sequence-delete">Delete this sequence</button>
+      </div>
+      <!-- These stay at the bottom of the screen while you scroll -->
+      <div class="always-visible row">
+        <button class="button grow" id="sequence-undo">Undo</button>
+        <button class="button grow" id="sequence-cancel">Cancel</button>
+        <button class="button main grow" id="sequence-save">Save</button>
       </div>
     </div>
   </section>
 
-  <!-- ---------------- Tab 2: Picture ---------------- -->
-  <section id="picture-tab" hidden>
-    <p class="warning space-above" id="map-warning"></p>
-
-    <!-- Shown until there is a map -->
-    <div id="no-map">
-      <h2>Map your lights with the camera</h2>
-      <p>First you take a photo of the banner and crop it. Then the app lights one pixel at a time and finds where its fibers end up, so colors, pictures and text line up with the real banner.</p>
-      <p>Hold the phone steady, facing the banner, and leave some light on in the room. Hide the LED strip itself from view.</p>
-      <button class="button main wide" id="open-camera">Open camera</button>
+  <!-- ---------------- Tab 2: Photo ---------------- -->
+  <section id="photo-tab" hidden>
+    <div class="stage" id="photo-stage"><canvas id="photo-preview"></canvas></div>
+    <h2>Background photo</h2>
+    <p id="photo-help">Choose a photo or the artwork of your banner. It's stored on the controller, so every phone and PC sees the same one.</p>
+    <p id="photo-status" role="status"></p>
+    <div class="row wrap">
+      <label class="button file-button"><span id="choose-photo-label">Choose a photo</span><input type="file" id="photo-file" accept="image/*" hidden></label>
+      <button class="button" id="rotate-photo">Rotate</button>
+      <button class="button" id="clear-photo">Remove</button>
     </div>
 
-    <!-- Shown when there is a map -->
-    <div id="has-map">
-      <div id="stage"><canvas id="preview"></canvas></div>
-      <div class="row preview-buttons">
-        <button class="button small grow" id="fix-positions">Edit lights</button>
-        <button class="button small grow" id="rotate-banner">Rotate</button>
-        <button class="button small grow" id="map-again">New photo</button>
-      </div>
-
-      <div id="picture-tools">
-        <!-- Which part of the banner are we changing? The buttons are made in areas.js. -->
-        <h2>Which part of the banner?</h2>
-        <div class="area-buttons" id="area-buttons"></div>
-        <p id="area-help"></p>
-
-        <div class="mode-buttons" id="mode-buttons">
-          <button data-mode="photo">Photo or GIF</button>
-          <button data-mode="text">Text</button>
-          <button data-mode="effect">Effect</button>
-        </div>
-
-        <div id="photo-tools">
-          <div class="row">
-            <label class="button grow file-button">Choose a file<input type="file" id="photo-file" accept="image/*" hidden></label>
-            <button class="button" id="rotate">Rotate</button>
-          </div>
-          <div class="slider-box"><label for="zoom">Zoom</label><input type="range" id="zoom" min="20" max="400" value="100"></div>
-          <p>Drag the picture above to position it.</p>
-        </div>
-        <div id="text-tools">
-          <input class="field" id="banner-text" maxlength="80" value="HELLO" aria-label="Text to show">
-          <div class="slider-box"><label for="text-size">Text size</label><input type="range" id="text-size" min="20" max="120" value="80"></div>
-        </div>
-        <div id="effect-tools"><div class="tile-grid" id="effect-tiles"></div></div>
-
-        <!-- The arrows are made in picture.js -->
-        <div class="slider-box" id="direction-box">
-          <span class="label">Direction across the photo</span>
-          <div class="direction-buttons" id="direction-buttons"></div>
-        </div>
-
-        <div class="slider-box" id="effect-speed-box">
-          <div class="row"><label for="effect-speed">Speed</label><output id="effect-speed-value"></output></div>
-          <input type="range" id="effect-speed" min="1" max="5">
-        </div>
-
-        <div id="picture-colors">
-          <div class="color-choice space-above" id="picture-color-choice">
-            <button data-number="0"><i></i>Color 1</button>
-            <button data-number="1"><i></i>Color 2</button>
-          </div>
-          <div class="swatches space-above" id="picture-swatches"></div>
-        </div>
-
-        <button class="button space-above" id="delete-area" hidden>Delete this area</button>
-
-        <!-- This one stays at the bottom of the screen while you scroll -->
-        <div class="always-visible"><button class="button main wide" id="send-picture">Send to lights</button></div>
-        <p class="space-above">It's saved on the ESP32 and keeps playing on its own, even after a restart. Change its speed on the Lights tab.</p>
-        <button class="button wide" id="clear-map">Clear photo, map and areas</button>
-      </div>
-
+    <h2>Lights</h2>
+    <p id="lights-status"></p>
+    <button class="button main wide" id="open-camera">Find lights with the camera</button>
+    <div class="row wrap space-above">
+      <button class="button grow" id="edit-lights">Edit lights</button>
+      <button class="button grow" id="align-lights">Align to photo</button>
     </div>
+    <button class="button space-above" id="clear-lights">Clear all positions</button>
   </section>
 
   <!-- ---------------- Tab 3: Setup ---------------- -->
   <section id="setup-tab" hidden>
+    <div class="card" id="update-needed" hidden>
+      <span>This app needs newer software on the controller. Your lights keep working until then. Tap "Update the controller" below.</span>
+    </div>
+    <div id="strip-settings">
     <h2>Number of pixels</h2>
     <div class="row">
       <button class="button step" id="count-minus" aria-label="One fewer">&minus;</button>
       <input class="field grow" id="count" inputmode="numeric" pattern="[0-9]*" aria-label="Number of pixels">
       <button class="button step" id="count-plus" aria-label="One more">+</button>
     </div>
-    <p class="space-above">Turn on the strip test, then adjust until the last pixel on your strip is red.</p>
+    <p class="space-above">Turn on the strip test, then adjust until the last pixel on your strip is red. The first is green, and every 10th is blue.</p>
     <button class="button" id="strip-test">Show strip test</button>
 
     <h2>Output pin (GPIO)</h2>
@@ -198,9 +201,26 @@
     <p class="space-above">Strips differ in which color comes first. If the colors look wrong, let the test find the right order.</p>
     <button class="button" id="color-test-start">Find the color order</button>
 
-    <h2><label for="current-limit">Current limit</label></h2>
-    <select class="field" id="current-limit"></select>
-    <p class="space-above">Dims the strip to stay under this estimate. Set it below what your 5&nbsp;V supply can deliver. A pixel at full white draws about 60&nbsp;mA.</p>
+    <h2>Power supply rating</h2>
+    <p>Enter the rating of your power supply in amps (A). It's printed on the label, next to "Output", for example "5V 30A". The banner dims itself when needed to stay below this.</p>
+    <select class="field" id="supply-rating" aria-label="Power supply rating"></select>
+    <div class="row space-above" id="supply-custom-box" hidden>
+      <input class="field grow" id="supply-custom" inputmode="decimal" autocomplete="off" aria-label="Rating in amps">
+      <span class="label">A</span>
+    </div>
+    <p class="space-above" id="supply-note"></p>
+    <button class="button" id="measure-start">Measure the real current</button>
+
+    <h2>Color correction</h2>
+    <p>Fibers and LEDs can give white a tint. Show white, then turn down the color that is too strong.</p>
+    <div class="mode-buttons" id="correction-colors">
+      <button data-color="FFFFFF">Show white</button>
+      <button data-color="FFC904">Show UCF gold</button>
+    </div>
+    <div class="slider-box"><div class="row"><label for="correct-red">Red</label><output id="correct-red-value"></output></div><input type="range" id="correct-red" min="10" max="100"></div>
+    <div class="slider-box"><div class="row"><label for="correct-green">Green</label><output id="correct-green-value"></output></div><input type="range" id="correct-green" min="10" max="100"></div>
+    <div class="slider-box"><div class="row"><label for="correct-blue">Blue</label><output id="correct-blue-value"></output></div><input type="range" id="correct-blue" min="10" max="100"></div>
+    </div>
 
     <h2>Wi-Fi</h2>
     <p id="wifi-status"></p>
@@ -219,7 +239,19 @@
       <input class="field grow" id="new-password" type="password" placeholder="New password" maxlength="32" autocomplete="new-password" autocapitalize="off" aria-label="New password">
       <button class="button">Change</button>
     </form>
-    <p class="space-above">Needed to see or change anything on this controller. Forgot it? Hold the board's BOOT button for 8 seconds while it's running to go back to the default.</p>
+    <p class="space-above">Needed to see or change anything on this controller. Forgot it? Hold the board's BOOT button for 8 seconds while it's running to go back to the default. A short press plays the next sequence.</p>
+
+    <div id="backup-box">
+    <h2>Backup</h2>
+    <p>One file with the photo, the lights, your areas and sequences, and these settings. Keep it safe in case the ESP32 ever breaks.</p>
+    <div class="row wrap">
+      <button class="button" id="backup-save">Save a backup</button>
+      <label class="button file-button">Restore<input type="file" id="backup-file" accept="application/json,.json" hidden></label>
+    </div>
+
+    <h2>Speed</h2>
+    <p id="speed-note"></p>
+    </div>
 
     <h2>Updates</h2>
     <p id="version-info"></p>
@@ -232,15 +264,15 @@
 </main>
 
 
-<!-- ============================ The camera, on top of everything else ============================ -->
+<!-- ============================ The photo editor, on top of everything else ============================ -->
 <div class="full-screen" id="editor-screen" hidden>
   <div class="full-screen-view"><canvas id="editor-canvas"></canvas></div>
 
-  <!-- Placing lights (map-fix.js) -->
+  <!-- Placing lights (light-editor.js) -->
   <div class="full-screen-bar" id="light-tools">
     <div class="row">
       <div class="grow"><div class="label" id="light-title"></div><div class="help" id="light-help"></div></div>
-      <button class="button small" id="editor-rotate">Rotate</button>
+      <button class="button small" id="light-not-used">Not used</button>
     </div>
     <div class="row size-row">
       <button class="button step" id="light-smaller" aria-label="Smaller">&minus;</button>
@@ -249,37 +281,63 @@
       <button class="button size-all" id="light-size-all">Size all</button>
     </div>
     <div class="row">
+      <button class="button grow" id="light-undo">Undo</button>
       <button class="button grow" id="light-previous">Back</button>
       <button class="button grow" id="light-next">Next</button>
       <button class="button main grow" id="light-done">Done</button>
     </div>
   </div>
 
-  <!-- Drawing an area (areas.js) -->
+  <!-- Choosing the lights of an area (area-editor.js) -->
   <div class="full-screen-bar" id="area-tools">
-    <div class="label">Draw around the area</div>
-    <div class="help">Use your finger or the mouse. It closes by itself when you let go.</div>
-    <button class="button wide" id="area-cancel">Cancel</button>
+    <input class="field" id="area-name" maxlength="30" autocomplete="off" aria-label="Name of the area">
+    <div class="row space-above">
+      <div class="help grow" id="area-help"></div>
+      <button class="button small" id="area-delete">Delete</button>
+    </div>
+    <div class="row space-above">
+      <button class="button grow" id="area-undo">Undo</button>
+      <button class="button grow" id="area-cancel">Cancel</button>
+      <button class="button main grow" id="area-save">Save</button>
+    </div>
+  </div>
+
+  <!-- Making the lights fit the photo (align.js) -->
+  <div class="full-screen-bar" id="align-tools">
+    <div class="label">Drag each marker to its light</div>
+    <div class="help">The banner shows the same colors as the markers. All other lights move along. Use two fingers to zoom.</div>
+    <div class="row space-above">
+      <button class="button grow" id="align-cancel">Cancel</button>
+      <button class="button main grow" id="align-done">Done</button>
+    </div>
   </div>
 </div>
 
+<!-- ============================ Cropping a photo ============================ -->
+<div class="full-screen" id="crop-screen" hidden>
+  <div class="full-screen-view"><canvas id="crop-canvas"></canvas></div>
+  <div class="full-screen-bar">
+    <div class="label">Drag the corners to the edges of the banner</div>
+    <div class="help">If the photo was taken from an angle, it's pulled straight.</div>
+    <div class="row space-above">
+      <button class="button grow" id="crop-cancel">Cancel</button>
+      <button class="button main grow" id="crop-done">Use photo</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ The camera ============================ -->
 <div class="full-screen" id="camera-screen" hidden>
   <div class="full-screen-view">
     <video id="camera-video" autoplay playsinline muted></video>
     <canvas id="camera-marks"></canvas>
-    <canvas id="crop-canvas" hidden></canvas>
   </div>
   <div class="full-screen-bar">
     <p id="camera-message" role="status"></p>
     <select class="field" id="camera-choice" aria-label="Camera" hidden></select>
     <progress id="camera-progress" max="1" value="0" hidden></progress>
-    <div class="row" id="camera-buttons">
+    <div class="row">
       <button class="button grow" id="camera-cancel">Cancel</button>
-      <button class="button grow" id="camera-skip">Skip</button>
-      <button class="button main grow" id="camera-photo">Take photo</button>
-      <button class="button grow" id="camera-retake">Retake</button>
-      <button class="button main grow" id="camera-crop-done">Next</button>
-      <button class="button grow" id="camera-by-hand">By hand</button>
       <button class="button main grow" id="camera-start">Find lights</button>
     </div>
   </div>
@@ -320,6 +378,40 @@
   </div>
 </div>
 
+<!-- Measuring the current (power.js) -->
+<div class="sheet" id="measure-sheet" hidden>
+  <div class="scrolling">
+    <h2>Measure the real current</h2>
+    <p><b>Pixels:</b> put your meter in the strip's 5 V wire, after the point where the ESP32 gets its power. Leave data and ground connected. Then tap each box: the pixels light up, and you enter the reading in <b>mA</b>.</p>
+    <div class="measure-grid">
+      <label for="measure-count">Pixels to light</label><input class="field" id="measure-count" inputmode="numeric" autocomplete="off">
+      <label for="measure-total">Pixels on the strip you measure</label><input class="field" id="measure-total" inputmode="numeric" autocomplete="off">
+      <label for="measure-off">All off</label><input class="field" id="measure-off" inputmode="decimal" autocomplete="off" placeholder="mA">
+      <label for="measure-red">Red</label><input class="field" id="measure-red" inputmode="decimal" autocomplete="off" placeholder="mA">
+      <label for="measure-green">Green</label><input class="field" id="measure-green" inputmode="decimal" autocomplete="off" placeholder="mA">
+      <label for="measure-blue">Blue</label><input class="field" id="measure-blue" inputmode="decimal" autocomplete="off" placeholder="mA">
+      <label for="measure-white">White (optional check)</label><input class="field" id="measure-white" inputmode="decimal" autocomplete="off" placeholder="mA">
+      <label for="measure-esp">The ESP32 by itself</label><input class="field" id="measure-esp" inputmode="decimal" autocomplete="off" placeholder="mA">
+    </div>
+    <p><b>ESP32:</b> put the meter in the board's own 5 V wire, with USB unplugged. If the reading jumps around, use the highest value.</p>
+    <p class="warning" id="measure-message" role="alert"></p>
+    <div class="row">
+      <button class="button grow" id="measure-cancel">Cancel</button>
+      <button class="button main grow" id="measure-save">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Any other question (questions.js) -->
+<div class="sheet" id="question-sheet" hidden>
+  <div class="scrolling">
+    <h2 id="question-title"></h2>
+    <p id="question-text"></p>
+    <div class="choices" id="question-choices"></div>
+    <div class="row" id="question-buttons"></div>
+  </div>
+</div>
+
 <!-- A short message that disappears by itself -->
 <div id="toast" role="status" hidden></div>
 
@@ -330,21 +422,38 @@
 <script src="device.js"></script>       <!-- the bridge between this page and the phone or PC -->
 <script src="crypto.js"></script>       <!-- the mathematics behind the password -->
 <script src="messages.js"></script>     <!-- sending things to the controller and hearing back -->
+<script src="questions.js"></script>    <!-- asking you something -->
 <script src="login.js"></script>        <!-- asking for the password and changing it -->
 <script src="connect.js"></script>      <!-- screen 1: finding and connecting -->
-<script src="lights.js"></script>       <!-- tab 1: patterns, sliders and colors -->
-<script src="setup.js"></script>        <!-- tab 3: pixels, pin, current limit -->
+<!-- What the banner knows -->
+<script src="storage.js"></script>      <!-- the three files that all devices share -->
+<script src="map.js"></script>          <!-- where each light is -->
+<script src="effects.js"></script>      <!-- the moving effects, for the preview. Fun to change! -->
+<script src="show.js"></script>         <!-- areas, sequences and color sets -->
+<script src="preview.js"></script>      <!-- showing on the screen what the banner does -->
+<!-- Tab 1: Lights -->
+<script src="lights.js"></script>       <!-- choosing a sequence -->
+<script src="test-lights.js"></script>  <!-- lighting any pixels for a moment -->
+<script src="editor.js"></script>       <!-- the full-screen photo, with zoom -->
+<script src="area-editor.js"></script>  <!-- choosing the lights of an area -->
+<script src="color-picker.js"></script> <!-- choosing one color -->
+<script src="sequence-editor.js"></script> <!-- changing a sequence -->
+<!-- Tab 2: Photo -->
+<script src="perspective.js"></script>  <!-- the mathematics of slanted photos -->
+<script src="photo.js"></script>        <!-- the background photo -->
+<script src="crop.js"></script>         <!-- cropping it -->
+<script src="light-editor.js"></script> <!-- placing lights by hand -->
+<script src="align.js"></script>        <!-- making the lights fit the photo, with anchors -->
+<script src="shake.js"></script>        <!-- correcting for a camera that moves in your hand -->
+<script src="camera.js"></script>       <!-- opening the camera and taking pictures -->
+<script src="find-lights.js"></script>  <!-- finding all lights by their colors -->
+<!-- Tab 3: Setup -->
+<script src="setup.js"></script>        <!-- pixels, pin, color order -->
 <script src="color-test.js"></script>   <!-- finding out the color order -->
+<script src="power.js"></script>        <!-- power supply, measuring the current, color correction -->
 <script src="wifi.js"></script>         <!-- choosing a Wi-Fi network -->
-<script src="map-store.js"></script>    <!-- keeping the pixel map and sharing it -->
-<script src="map-crop.js"></script>     <!-- cropping the photo of the banner -->
-<script src="map-shake.js"></script>    <!-- correcting for a camera that moves in your hand -->
-<script src="map-camera.js"></script>   <!-- making the map with the camera -->
-<script src="editor.js"></script>       <!-- the full-screen photo for placing lights and drawing areas -->
-<script src="map-fix.js"></script>      <!-- placing lights by hand -->
-<script src="effects.js"></script>      <!-- moving effects for the picture tab. Fun to change! -->
-<script src="areas.js"></script>        <!-- parts of the banner with their own behavior -->
-<script src="picture.js"></script>      <!-- tab 2: turning pictures into colors for each pixel -->
+<script src="backup.js"></script>       <!-- saving everything in one file -->
+<script src="old-data.js"></script>     <!-- moving over what version 1 had stored -->
 <script src="updates.js"></script>      <!-- installing new versions -->
 </body>
 </html>

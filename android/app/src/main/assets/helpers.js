@@ -33,6 +33,20 @@ function setPressed(button, pressed) {
   button.setAttribute('aria-pressed', pressed);
 }
 
+// Moves a slider to a value, unless a finger is on it right now
+let sliderBeingDragged = '';
+function updateSlider(id, value) {
+  if (sliderBeingDragged !== id) byId(id).value = value;
+}
+
+function whileSliding(id, action) {
+  byId(id).oninput = function () {                                   // "input" happens at every small movement
+    sliderBeingDragged = id;
+    action();
+  };
+  byId(id).onchange = function () { sliderBeingDragged = ''; };      // "change" happens when you let go
+}
+
 // Shows a short message at the bottom for 3.5 seconds
 let toastTimer = 0;
 function showToast(text) {
@@ -189,7 +203,7 @@ function rgbToHex(red, green, blue) {
 
 // The colors on the round buttons
 const SWATCH_COLORS = [
-  'FF0000', 'FF6A00', 'FFC800', '00FF00', '00FFC8', '0050FF', '8C00FF', 'FF0078',
+  'FF0000', 'FF6A00', 'FFC904', '00FF00', '00FFC8', '0050FF', '8C00FF', 'FF0078',
   'FFFFFF', 'FFB46B', 'FF9080', 'B4FF50', '80E0FF', 'A0A0FF', 'FF80E0', '000000'
 ];
 

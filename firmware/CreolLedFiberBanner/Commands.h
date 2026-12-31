@@ -2,7 +2,7 @@
   COMMANDS.H
   Does what the app asks for.
 
-  A command is a text such as "pat=4;spd=60". This means: show pattern 4, at speed 60.
+  A command is a text such as "play=2;bri=200". This means: play sequence 2, at brightness 200.
 
   WHY THERE IS A WAITING LINE
     Commands arrive at any moment, even while a frame is being drawn. Changing the settings halfway
@@ -11,8 +11,9 @@
 */
 #pragma once
 #include "Settings.h"
-#include "Patterns.h"
 #include "LedOutput.h"
+#include "Show.h"
+#include "TestLights.h"
 #include "Uploads.h"
 #include "Password.h"
 #include "WifiNetwork.h"
@@ -20,7 +21,7 @@
 
 // These two are written in Bluetooth.h
 void lockBluetooth();
-void showMapPageOverBluetooth();
+void showPageOverBluetooth();
 
 
 // ------------------------------------------------------------------------------------------
@@ -31,7 +32,7 @@ enum Sender { BLUETOOTH, WIFI };
 
 struct Command {
   Sender   sender;
-  bool     isFilePiece;                  // true = part of an upload, false = a text like "pat=4"
+  bool     isFilePiece;                  // true = part of an upload, false = a text like "play=2"
   uint8_t  key[32];                      // the sender's key, needed to decrypt passwords
   uint16_t length;
   char     content[508];
@@ -81,12 +82,12 @@ void logOutEveryoneExcept(const uint8_t key[32]) {
 
 // details = "id,encrypted password"
 void changePassword(const String &details, const uint8_t key[32]) {
-  int id = itemFromList(details, 0).toInt();
+  uint32_t id = itemFromList(details, ',', 0).toInt();
   String newPassword;
-  bool readable = decryptSecret(key, itemFromList(details, 1), newPassword);
+  bool readable = decryptSecret(key, itemFromList(details, ',', 1), newPassword);
   bool goodLength = (newPassword.length() >= 4 && newPassword.length() <= 32);
   if (!readable || !goodLength) {
-    reportResult(id, false);
+    reportResult(id, "er");
     return;
   }
 
@@ -95,25 +96,12 @@ void changePassword(const String &details, const uint8_t key[32]) {
   password = newPassword;
   unlockShared();
   logOutEveryoneExcept(key);
-  reportResult(id, true);
+  reportResult(id, "ok");
 }
 
 // If someone forgets the password, holding the BOOT button for 8 seconds brings back the default.
 // Whoever can press that button has the board in their hands, so they could reprogram it anyway.
-void checkBootButton() {
-  static uint32_t pressedSince = 0;
-  static bool alreadyReset = false;
-
-  bool pressed = (digitalRead(BOOT_BUTTON) == LOW);     // the button connects the pin to ground (LOW)
-  if (!pressed) {
-    pressedSince = 0;
-    alreadyReset = false;
-    return;
-  }
-  if (pressedSince == 0) pressedSince = millis();
-  if (alreadyReset || millis() - pressedSince < 8000) return;
-  alreadyReset = true;                                  // do it only once per press
-
+void resetPassword() {
   notebook.remove("pw");
   lockShared();
   password = DEFAULT_PASSWORD;
@@ -127,67 +115,110 @@ void checkBootButton() {
   Serial.println("The password is back to the default");
 }
 
+void playNextSequence() {
+  settings.playing = findNextSequence(settings.playing);
+  settings.lightsOn = 1;
+  rememberToSaveSettings();
+  playChosenSequence();
+}
+
+// A short press plays the next sequence. A very long one resets the password.
+void checkBootButton() {
+  static uint32_t pressedSince = 0;                     // 0 = not pressed
+  static bool alreadyReset = false;
+
+  bool pressed = (digitalRead(BOOT_BUTTON) == LOW);     // the button connects the pin to ground (LOW)
+  uint32_t howLong = millis() - pressedSince;
+
+  if (pressed && pressedSince == 0) {                   // it was pressed just now
+    pressedSince = millis();
+    alreadyReset = false;
+  } else if (pressed && !alreadyReset && howLong > 8000) {
+    alreadyReset = true;                                // do it only once per press
+    resetPassword();
+  } else if (!pressed && pressedSince != 0) {           // it was let go just now
+    // The contacts of a button bounce for a few thousandths of a second, so ignore anything that short
+    if (howLong > 40 && howLong < 1500) playNextSequence();
+    pressedSince = 0;
+  }
+}
+
 
 // ------------------------------------------------------------------------------------------
 // Doing one thing: "name=value"
 // ------------------------------------------------------------------------------------------
 
-// Reads a whole number and makes sure it is within the allowed range
-int numberBetween(const String &text, int smallest, int largest) {
-  return constrain(text.toInt(), smallest, largest);
-}
-
-// Reads a color such as "FF6A00"
-uint32_t colorFromText(const String &text) {
-  return strtoul(text.c_str(), NULL, 16) & 0xFFFFFF;
-}
-
-// The settings that people change on the Lights and Setup screens.
-// Returns true if the name was one of them.
+// The settings on the Lights and Setup screens. Returns true if the name was one of them.
 bool changeSetting(const String &name, const String &value) {
   if      (name == "on")  settings.lightsOn = numberBetween(value, 0, 1);
   else if (name == "bri") settings.brightness = numberBetween(value, 1, 255);
-  else if (name == "pat") settings.pattern = numberBetween(value, 0, PATTERN_COUNT - 1);
-  else if (name == "spd") settings.speed = numberBetween(value, 1, 100);
-  else if (name == "siz") settings.size = numberBetween(value, 1, 100);
-  else if (name == "rev") settings.reversed = numberBetween(value, 0, 1);
   else if (name == "ord") settings.colorOrder = numberBetween(value, 0, COLOR_ORDER_COUNT - 1);
   else if (name == "cnt") settings.pixelCount = numberBetween(value, 1, MAX_PIXELS);
-  else if (name == "ma")  settings.maxMilliamps = numberBetween(value, 0, 60000);
-  else if (name == "c1")  settings.color1 = colorFromText(value);
-  else if (name == "c2")  settings.color2 = colorFromText(value);
+  else if (name == "sup") settings.supplyMilliamps = numberBetween(value, 100, 200000);
+  else if (name == "crr") settings.correctRed = numberBetween(value, 10, 100);
+  else if (name == "crg") settings.correctGreen = numberBetween(value, 10, 100);
+  else if (name == "crb") settings.correctBlue = numberBetween(value, 10, 100);
   else if (name == "pin") {
     if (isSafePin(value.toInt())) settings.pin = value.toInt();
+  }
+  else if (name == "cal") {                             // your measurements, in the order of the settings
+    settings.espMilliamps = numberBetween(itemFromList(value, ',', 0), 0, 2000);
+    settings.idleCurrent  = numberBetween(itemFromList(value, ',', 1), 0, 1000);
+    settings.redCurrent   = numberBetween(itemFromList(value, ',', 2), 10, 10000);
+    settings.greenCurrent = numberBetween(itemFromList(value, ',', 3), 10, 10000);
+    settings.blueCurrent  = numberBetween(itemFromList(value, ',', 4), 10, 10000);
   }
   else return false;
   return true;
 }
 
+// Removes a file, but only if it is still the version that the app knows. value = "name,number"
+void removeFile(const String &value) {
+  StoredFile *file = findStoredFile(itemFromList(value, ',', 0));
+  if (file == NULL || file->number != (uint32_t)itemFromList(value, ',', 1).toInt()) return;
+  removeStoredFile(*file);
+  prepareShow();                                        // there is always a show
+  useStoredFile(*file);
+}
+
+// Loads one page of a file for the app. value = "name,page number,page size"
+void answerPageRequest(const String &value) {
+  StoredFile *file = findStoredFile(itemFromList(value, ',', 0));
+  if (file == NULL) return;
+  int page = numberBetween(itemFromList(value, ',', 1), 0, 999);
+  int size = numberBetween(itemFromList(value, ',', 2), 4, LARGEST_PAGE);
+  lockShared();
+  loadPage(*file, page, size);
+  unlockShared();
+  showPageOverBluetooth();
+}
+
 // Everything else the app can ask for
 void doAction(const String &name, const String &value) {
-  // Mapping with the camera
-  if      (name == "one") lightForMapping(numberBetween(value, MAPPING_OFF, MAX_PIXELS - 1));
-  else if (name == "lvl") mappingBrightness = numberBetween(value, 1, 255);
-  else if (name == "mpg") {
-    lockShared();
-    loadMapPage(numberBetween(value, 0, 99));
-    unlockShared();
-    showMapPageOverBluetooth();
+  // Sequences (see Show.h)
+  if (name == "play") {
+    settings.playing = numberBetween(value, 1, 9999);
+    settings.lightsOn = 1;
+    draftIsPlaying = false;
+    playChosenSequence();
   }
+  else if (name == "draft") setDraftSize(numberBetween(value, 0, MAX_PARTS));
+  else if (name[0] == 'p' && isdigit(name[1])) setDraftPart(name.substring(1).toInt(), value);           // p0, p1, p2...
 
-  else if (name == "mapclear") clearMap();
+  // Test lights (see TestLights.h) and the color order test (see LedOutput.h)
+  else if (name == "dots") setTestLights(value);
+  else if (name == "lvl")  testBrightness = numberBetween(value, 1, 255);
+  else if (name == "raw")  lightForColorTest(numberBetween(value, COLOR_TEST_OFF, 3));
 
-  // The color order test (see LedOutput.h)
-  else if (name == "raw") lightForColorTest(numberBetween(value, COLOR_TEST_OFF, 3));
-
-  // Uploads (see Uploads.h)
-  else if (name == "up")   startPictureUpload(value);
-  else if (name == "mup")  startMapUpload(value);
+  // Files (see Storage.h and Uploads.h)
+  else if (name == "get") answerPageRequest(value);
+  else if (name == "del") removeFile(value);
+  else if (name == "up")  startFileUpload(value);
   else if (name == "fwup") {
     startFirmwareUpload(value);
     turnStripOff();
   }
-  else if (name == "fin")  finishUpload(value.toInt());
+  else if (name == "fin") finishUpload(value.toInt());
 }
 
 // Wi-Fi settings are accepted over Bluetooth only. Someone on the network should not be able to
@@ -230,9 +261,10 @@ void reactToChanges(const Settings &before) {
   }
   if (pinChanged) startLedOutput(settings.pin);
 
-  if (settings.pattern != before.pattern) {
-    restartPattern();
-    restartPicture();
+  if (settings.pixelCount != before.pixelCount) {
+    loadLayout();
+    prepareSequence(current);
+    fadeLeft = 0;
   }
 
   bool anythingChanged = (memcmp(&settings, &before, sizeof(settings)) != 0);
@@ -248,7 +280,7 @@ void doCommand(const Command &command) {
   Settings before = settings;
   WifiRequest wifiRequest;
 
-  // Cut "pat=4;spd=60" into "pat=4" and "spd=60", and handle them one after the other
+  // Cut "play=2;bri=200" into "play=2" and "bri=200", and handle them one after the other
   String text = command.content;
   int start = 0;
   while (start < (int)text.length()) {

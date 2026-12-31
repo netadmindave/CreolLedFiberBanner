@@ -160,7 +160,7 @@ offer('keep-awake', function (on) {
 // 2. Sending requests to the ESP32
 // ------------------------------------------------------------------------------------------
 
-const CONTROLLER_PATHS = ['/info', '/state', '/map', '/set', '/data'];
+const CONTROLLER_PATHS = ['/info', '/state', '/page', '/set', '/data'];
 
 // body is the text to send, or null if we only want to read. proof shows that we know the password.
 offer('ask-controller', function (address, askedPath, body, proof) {

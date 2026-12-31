@@ -1,6 +1,6 @@
 'use strict';
 /*
-  MAP-SHAKE.JS
+  SHAKE.JS
   Lets you hold the phone in your hand while the app looks for the lights.
 
   THE PROBLEM

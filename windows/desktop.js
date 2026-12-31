@@ -63,7 +63,7 @@ const MAILBOXES = {
   info: bluetoothAddress(4),
   nets: bluetoothAddress(5),
   data: bluetoothAddress(6),                         // we write pieces of files here
-  map: bluetoothAddress(7)
+  page: bluetoothAddress(7)                          // one page of a file
 };
 
 class DesktopBluetooth {
@@ -123,7 +123,7 @@ class DesktopBluetooth {
       await this.write('set', 'auth=' + proof);
       const info = await this.read('info');
       if (this !== currentLink) return;
-      if (!info.includes('pats=')) {                 // we still do not get to see the list of patterns
+      if (!info.includes('max=')) {                 // we still do not get to see what it can do
         linkChanged('denied', '');
         return;
       }
@@ -438,7 +438,15 @@ window.Native = {
   send: function (command) { sendThroughLink('set', command); },
   sendData: function (base64) { sendThroughLink('data', base64); },
   readNets: function () { if (currentLink !== null && currentLink.kind === 'ble') readThroughLink('nets'); },
-  readMap: function () { readThroughLink('map'); },
+  readPage: function () { readThroughLink('page'); },
+
+  // The browser asks where to save it
+  saveFile: function (name, text) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    link.download = name;
+    link.click();
+  },
 
   keepAwake: function (on) { Host.keepAwake(on); },
   openRelease: function (path) { Host.openRelease(path); },

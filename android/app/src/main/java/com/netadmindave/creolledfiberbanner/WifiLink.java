@@ -20,8 +20,8 @@ import java.util.ArrayDeque;
  * The ESP32 is a tiny web server, and we ask it for pages, just like a web browser does:
  *     GET  /info    what the controller can do
  *     GET  /state   the current settings
- *     GET  /map     a page of the pixel map
- *     POST /set     a command, such as "pat=4;spd=60"
+ *     GET  /page    a page of a file
+ *     POST /set     a command, such as "play=2;bri=200"
  *     POST /data    a piece of a file
  * WebControl.h in the firmware is the other side of this file.
  *
@@ -318,11 +318,11 @@ final class WifiLink {
         });
     }
 
-    void readMap() {
+    void readPage() {
         if (!ready) return;
-        ask("/map", null, new AnswerHandler() {
+        ask("/page", null, new AnswerHandler() {
             @Override public void onAnswer(String page) {
-                if (page != null) listener.onTextArrived("map", page);         // if it failed, the page asks again
+                if (page != null) listener.onTextArrived("page", page);         // if it failed, the page asks again
             }
         });
     }

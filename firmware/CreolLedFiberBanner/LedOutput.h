@@ -18,7 +18,8 @@
 */
 #pragma once
 #include "Settings.h"
-#include "Patterns.h"
+#include "Colors.h"
+#include "Power.h"
 #include <driver/rmt_tx.h>
 
 
@@ -56,10 +57,12 @@ void prepareGammaTable() {
 uint8_t wireBytes[MAX_PIXELS * 4];
 int wireByteCount = 0;
 
+LightTotals totals;                      // what we send in total, to calculate the current (see Power.h)
+
 // Applies the gamma correction and the brightness to one color channel.
-// brightnessScale goes from 0 to 65536 instead of 0 to 1, because whole numbers are faster.
-uint8_t adjustChannel(uint8_t value, uint32_t brightnessScale) {
-  return (gammaTable[value] * brightnessScale + 32768) / 65536;        // + 32768 rounds
+// scale goes from 0 to 65536 instead of 0 to 1, because whole numbers are faster.
+uint8_t adjustChannel(uint8_t value, uint32_t scale) {
+  return (gammaTable[value] * scale + 32768) / 65536;                  // + 32768 rounds
 }
 
 void addWireByte(uint8_t value) {
@@ -79,6 +82,11 @@ void addPixelToWire(uint8_t red, uint8_t green, uint8_t blue) {
     blue -= white;
   }
 
+  totals.red += red;
+  totals.green += green;
+  totals.blue += blue;
+  totals.white += white;
+
   // Look at the order's name, such as "GRB", and send the colors in that order
   const char *order = COLOR_ORDERS[settings.colorOrder];
   for (int i = 0; i < 3; i++) {
@@ -89,41 +97,36 @@ void addPixelToWire(uint8_t red, uint8_t green, uint8_t blue) {
   if (hasWhite) addWireByte(white);
 }
 
-// Dims everything if the strip would draw more current than allowed.
-// A lit color channel draws about 20 mA at full power, and each pixel's chip about 1 mA.
+// Dims everything if the strip would draw more current than the power supply can give
 void limitCurrent() {
-  if (settings.maxMilliamps == 0) return;          // 0 means no limit
-
-  uint32_t total = 0;
-  for (int i = 0; i < wireByteCount; i++) total += wireBytes[i];
-  uint32_t milliampsNeeded = total * 20 / 255;
-
-  // What is left for light after all the pixel chips have had their share
-  uint32_t milliampsAllowed = 20;
-  if (settings.maxMilliamps > settings.pixelCount + 20) {
-    milliampsAllowed = settings.maxMilliamps - settings.pixelCount;
-  }
-  if (milliampsNeeded <= milliampsAllowed) return;
-
-  uint32_t scale = milliampsAllowed * 256 / milliampsNeeded;           // 256 would mean "no change"
+  float dimming = calculateDimming(totals);
+  if (dimming >= 1) return;
+  uint32_t scale = dimming * 256;                  // 256 would mean "no change"
   for (int i = 0; i < wireByteCount; i++) {
     wireBytes[i] = wireBytes[i] * scale / 256;
   }
 }
 
-void buildWireBytes(bool lightsOn, int brightness, bool reversed) {
+// correctColors: use the color correction from the settings? The test lights do not.
+void buildWireBytes(bool lightsOn, int brightness, bool correctColors) {
   // Squaring the brightness makes the steps of the slider look even
-  uint32_t brightnessScale = 0;
-  if (lightsOn) brightnessScale = (uint32_t)brightness * brightness * 65536UL / 65025UL;    // 65025 = 255 x 255
+  uint32_t scale = 0;
+  if (lightsOn) scale = (uint32_t)brightness * brightness * 65536UL / 65025UL;    // 65025 = 255 x 255
+  uint32_t redScale = scale;
+  uint32_t greenScale = scale;
+  uint32_t blueScale = scale;
+  if (correctColors) {
+    redScale = scale * settings.correctRed / 100;
+    greenScale = scale * settings.correctGreen / 100;
+    blueScale = scale * settings.correctBlue / 100;
+  }
 
   wireByteCount = 0;
+  totals = {};                                     // {} sets everything to 0
   for (int i = 0; i < settings.pixelCount; i++) {
-    int source = i;
-    if (reversed) source = settings.pixelCount - 1 - i;                // read the frame backward
-    Color color = frame[source];
-    addPixelToWire(adjustChannel(color.red, brightnessScale),
-                   adjustChannel(color.green, brightnessScale),
-                   adjustChannel(color.blue, brightnessScale));
+    addPixelToWire(adjustChannel(frame[i].red, redScale),
+                   adjustChannel(frame[i].green, greenScale),
+                   adjustChannel(frame[i].blue, blueScale));
   }
   limitCurrent();
 }
@@ -185,8 +188,8 @@ void sendWireBytes() {
   delayMicroseconds(300);                          // the pause that means "show your colors now"
 }
 
-void sendFrameToStrip(bool lightsOn, int brightness, bool reversed) {
-  buildWireBytes(lightsOn, brightness, reversed);
+void sendFrameToStrip(bool lightsOn, int brightness, bool correctColors) {
+  buildWireBytes(lightsOn, brightness, correctColors);
   sendWireBytes();
 }
 

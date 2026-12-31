@@ -13,10 +13,14 @@
     things that were explained in the files above it.
 
       Settings.h        The numbers you can change, and what the ESP32 remembers
-      Patterns.h        The built-in animations. START HERE, it is the most fun.
+      Colors.h          What a color is, and what you can do with colors
+      Storage.h         The files that every phone and PC shares: photo, map and show
+      Layout.h          Where each pixel's light appears on the banner
+      Effects.h         The moving effects. START HERE, it is the most fun.
+      Show.h            Your areas and sequences, and playing them
+      TestLights.h      Lighting any pixels for a moment, for example to find them with a camera
+      Power.h           Estimating the current, and staying below what the power supply can give
       LedOutput.h       Turning colors into electrical pulses for the LED strip
-      Pictures.h        Playing animations that were made in the app
-      PixelMap.h        Where each pixel's fibers end up in the sign
       FirmwareUpdate.h  Replacing this program without a USB cable
       Uploads.h         Receiving large files from the app in small pieces
       Password.h        Making sure only people with the password are in control
@@ -37,16 +41,20 @@
     5. Upload. No extra libraries are needed.
 
   WIRING
-    Strip DIN -> GPIO 4 of the ESP32, through a 330 ohm resistor
+    Strip DIN -> GPIO 4 of the ESP32, through a level shifter (such as a 74AHCT125) and a 330 ohm resistor
     Strip GND -> ESP32 GND and the power supply's minus (they must all be connected)
     Strip 5V  -> the power supply's plus. Do not run long strips from the ESP32's USB power.
 */
 
 #include "Settings.h"
-#include "Patterns.h"
+#include "Colors.h"
+#include "Storage.h"
+#include "Layout.h"
+#include "Effects.h"
+#include "Show.h"
+#include "TestLights.h"
+#include "Power.h"
 #include "LedOutput.h"
-#include "Pictures.h"
-#include "PixelMap.h"
 #include "FirmwareUpdate.h"
 #include "Uploads.h"
 #include "Password.h"
@@ -77,8 +85,11 @@ void setup() {
   loadPassword();
   loadWifiLogin();
   startStorage();
-  openPicture();
-  loadMapNumber();
+  prepareShow();             // the first sequences, on a brand-new controller
+  loadLayout();
+  loadAreas();
+  playChosenSequence();
+  fadeLeft = 0;              // nothing was playing before, so do not fade
   describeController();      // needs the storage, so it comes after startStorage()
 
   pinMode(BOOT_BUTTON, INPUT_PULLUP);
@@ -100,7 +111,9 @@ void loop() {
   drawNextFrame();           // move the animation along
   checkWifi();               // connect, reconnect, or finish a search for networks
   checkBluetooth();          // let the next app connect after one leaves
-  checkBootButton();         // held for 8 seconds = back to the default password
+  checkBootButton();         // short press = next sequence, 8 seconds = default password
+  checkDraft();              // stop showing a draft if the app is gone
+  measureSpeed();            // count the frames per second
   checkFirmwareUpdate();     // restart after an update, or give up on a stalled one
   sendStatusIfChanged();     // keep the app's screen up to date
   saveSettingsIfChanged();   // remember changes for the next power-on
@@ -127,17 +140,16 @@ void drawNextFrame() {
   lastFrameTime = now;
   if (seconds > 0.1) seconds = 0.1;      // after a long pause, do not jump ahead
 
-  // There are four things we could be showing
+  framesDrawn++;
+
+  // There are three things we could be showing
   if (isTestingColors()) {
     sendColorTest();
-  } else if (isMapping()) {
-    drawMappingLight();
-    sendFrameToStrip(true, mappingBrightness, false);
-  } else if (settings.pattern == PATTERN_PICTURE) {
-    drawPicture(seconds);
-    sendFrameToStrip(settings.lightsOn, settings.brightness, false);
+  } else if (isShowingTestLights()) {
+    drawTestLights();
+    sendFrameToStrip(true, testBrightness, false);
   } else {
-    drawPattern(seconds);
-    sendFrameToStrip(settings.lightsOn, settings.brightness, settings.reversed);
+    drawShow(seconds);
+    sendFrameToStrip(settings.lightsOn, settings.brightness, true);
   }
 }

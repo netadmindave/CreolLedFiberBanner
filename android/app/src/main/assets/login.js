@@ -88,7 +88,7 @@ byId('password-change-form').onsubmit = async function (event) {
   const id = randomNumber(30000);
   const encrypted = encryptSecret(connectionKey, newPassword);
   const arrived = await sendAndWait('command', 'npw=' + id + ',' + encrypted);
-  const changed = arrived && await waitForResult(id);
+  const changed = arrived && await waitForResult(id) === 'ok';
   if (!changed) {
     showToast("The password wasn't changed. Try again.");
     return;

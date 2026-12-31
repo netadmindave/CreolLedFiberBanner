@@ -11,7 +11,7 @@
 */
 #pragma once
 #include "Settings.h"
-#include "Patterns.h"
+#include "Power.h"
 #include "Uploads.h"
 #include "Password.h"
 #include "WifiNetwork.h"
@@ -45,18 +45,18 @@ void prepareStatus() {
 
 // The number after "v=" is the version of the language that the app and the ESP32 speak
 void writeHello(const Session &session) {
-  snprintf(helloText, sizeof(helloText), "v=6;lock=1;chip=%s;name=%s;nonce=%s",
+  snprintf(helloText, sizeof(helloText), "v=7;lock=1;chip=%s;name=%s;nonce=%s",
            CHIP_NAME, deviceName, session.challenge);
 }
 
 void describeController() {
-  String info = "v=6";
+  String info = "v=7";
   info += ";chip=" + String(CHIP_NAME);
   info += ";ver=" + String(FIRMWARE_VERSION);
   info += ";fw=" + String(FW_BUILD);
   info += ";ota=" + String(canUpdateWirelessly() ? 1 : 0);             // ota = "over the air" updates
   info += ";flash=" + String(ESP.getFlashChipSize() / 1048576);        // in megabytes
-  info += ";room=" + String(storageReady ? LittleFS.totalBytes() : 0); // bytes of storage for pictures
+  info += ";room=" + String(storageReady ? LittleFS.totalBytes() : 0); // bytes of storage
   info += ";name=" + String(deviceName);
   info += ";max=" + String(MAX_PIXELS);
 
@@ -67,19 +67,26 @@ void describeController() {
     info += String(SAFE_PINS[i]);
   }
 
-  info += ";pats=";
-  for (int i = 0; i < PATTERN_COUNT; i++) {
-    if (i > 0) info += ",";
-    info += PATTERN_LIST[i];
-  }
   strlcpy(infoText, info.c_str(), sizeof(infoText));
 }
 
-// Turns 0xFF6A00 into the text "FF6A00"
-String colorToText(uint32_t color) {
-  char text[8];
-  snprintf(text, sizeof(text), "%06lX", (unsigned long)color);
-  return text;
+// How many frames do we draw per second? Counted over 4 seconds.
+int framesDrawn = 0;                                                   // drawNextFrame() adds to this
+int framesPerSecond = 0;
+
+void measureSpeed() {
+  static uint32_t lastTime = 0;
+  uint32_t passed = millis() - lastTime;
+  if (passed < 4000) return;
+  lastTime = millis();
+  framesPerSecond = (framesDrawn * 1000 + passed / 2) / passed;
+  framesDrawn = 0;
+}
+
+// Rounded, because every tiny change would be sent to the app. Above 1 A, 100 mA is precise enough.
+int roundedMilliamps() {
+  int step = (averageMilliamps < 1000) ? 10 : 100;
+  return (int)(averageMilliamps / step + 0.5f) * step;
 }
 
 String describeStatus() {
@@ -91,22 +98,27 @@ String describeStatus() {
   status.reserve(sizeof(statusText));                                  // ask for all the memory at once
   status += "on=" + String(settings.lightsOn);
   status += ";bri=" + String(settings.brightness);
-  status += ";pat=" + String(settings.pattern);
-  status += ";spd=" + String(settings.speed);
-  status += ";siz=" + String(settings.size);
-  status += ";rev=" + String(settings.reversed);
+  status += ";play=" + String(settings.playing);
   status += ";pin=" + String(settings.pin);
   status += ";ord=" + String(settings.colorOrder);
   status += ";cnt=" + String(settings.pixelCount);
-  status += ";ma=" + String(settings.maxMilliamps);
-  status += ";c1=" + colorToText(settings.color1);
-  status += ";c2=" + colorToText(settings.color2);
+  status += ";crr=" + String(settings.correctRed);
+  status += ";crg=" + String(settings.correctGreen);
+  status += ";crb=" + String(settings.correctBlue);
+  status += ";sup=" + String(settings.supplyMilliamps);
+  status += ";cal=" + String(settings.espMilliamps) + "," + String(settings.idleCurrent) + ","
+            + String(settings.redCurrent) + "," + String(settings.greenCurrent) + "," + String(settings.blueCurrent);
+  status += ";now=" + String(roundedMilliamps());                      // the estimated current
+  status += ";dim=" + String(dimmedForPower ? 1 : 0);                  // 1 = dimmed to protect the power supply
+  status += ";fps=" + String(framesPerSecond);
+  status += ";dpw=" + String(password == DEFAULT_PASSWORD ? 1 : 0);    // 1 = still the default password
   status += ";wst=" + String((int)wifi);                               // Wi-Fi state
   status += ";scn=" + String(searchingForNetworks ? 1 : 0);
   status += ";ssid=" + encodeText(wifiName);
   status += ";ip=" + address;
-  status += ";pf=" + String(picture.frameCount);                       // 0 = no picture stored
-  status += ";mid=" + String(mapNumber);                               // which map is stored
+  for (const StoredFile &file : storedFiles) {                         // which version of each file we have
+    status += ";" + String(file.numberKey) + "=" + String(file.number);
+  }
   status += ";upr=" + String(uploadResult);                            // result of the last upload
   return status;
 }
