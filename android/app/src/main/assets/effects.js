@@ -6,13 +6,16 @@
   THE IDEA
     An effect is a function. You give it a place and a time, and it returns the color for that place.
     The rest of the program asks it for every pixel, for every moment.
+    An effect never knows the pixel's number. Only the place on the photo counts, so it does not matter
+    in which order the strip runs behind the banner.
 
-      x, y     the place. The center is 0, 0. The left edge is x = -1 and the right edge is x = 1.
-               If the effect runs in an area, these are the center and edges of that area.
+      x, y     the place. The center is 0, 0. The longest side goes from -1 to 1.
+               If the effect runs in an area, this is the center and size of that area.
       time     goes from 0 to 1, and then the effect starts over
       color1   the colors you chose, each as a list of [red, green, blue] from 0 to 255
       color2
-      number   the pixel's number, for effects where every pixel does its own thing
+      across   how far along the sweep this place is: 0 where the sweep begins, 1 where it ends.
+               The direction is up to the user (see the arrows in the Picture tab).
 
   FOR A SMOOTH LOOP
     The end (time = 1) must look exactly like the beginning (time = 0). Things that repeat, such as
@@ -56,10 +59,10 @@ function rainbow(position) {
 }
 
 
-// Turns a number into another one between 0 and 1 that looks random.
-// The same number always gives the same result, so a pixel keeps its "random" choice.
-function randomFor(number) {
-  return fraction(Math.sin(number * 12.9898 + 78.233) * 43758.5453);
+// Gives a number between 0 and 1 that looks random. The same place always gets the same
+// number, so it keeps its "random" choice. Use another "choice" to get a different one.
+function randomFor(x, y, choice) {
+  return fraction(Math.sin(x * 127.1 + y * 311.7 + choice * 74.7) * 43758.5453);
 }
 
 
@@ -87,25 +90,59 @@ function colorFade(x, y, time, color1, color2) {
   return mixColors(color1, color2, wave(time));
 }
 
-// Every pixel sparkles at its own moment, like stars. About half of them use color 2.
-function twinkle(x, y, time, color1, color2, number) {
-  const ownTime = fraction(time * 2 + randomFor(number));            // twice per loop, each with a different start
+// Every place sparkles at its own moment, like stars. About half of them use color 2.
+function twinkle(x, y, time, color1, color2) {
+  const ownTime = fraction(time * 2 + randomFor(x, y, 1));           // twice per loop, each with a different start
   const glow = Math.pow(wave(ownTime), 6);                           // the high power makes the flash short
-  const color = (randomFor(number + 1000) < 0.5) ? color1 : color2;
+  const color = (randomFor(x, y, 2) < 0.5) ? color1 : color2;
   return mixColors([0, 0, 0], color, glow);
 }
 
 // An uneven flicker, like candles. Adding waves that go around 5, 8 and 13 times never looks regular.
-function flicker(x, y, time, color1, color2, number) {
-  const start = randomFor(number);
+function flicker(x, y, time, color1, color2) {
+  const start = randomFor(x, y, 1);
   const uneven = (wave(time * 5 + start) + wave(time * 8 + start * 3) + wave(time * 13 + start * 7)) / 3;
   return mixColors(color2, color1, 0.25 + 0.75 * uneven);
 }
 
-// Diagonal rainbow stripes that glide across the banner
-function rainbowSweep(x, y, time) {
-  return rainbow((x + y * 0.6) * 0.5 - time);
+
+// ---------- Sweeps: they move across the banner in one direction ----------
+
+// One whole rainbow, gliding across
+function rainbowSweep(x, y, time, color1, color2, across) {
+  return rainbow(across * 0.85 - time);   // a bit less than a whole one, so the two ends have different colors
 }
+
+// How bright is a soft bar of light here, if the middle of the bar is at "middle"?
+const BAR_SIZE = 0.3;                     // how far its light reaches, as a part of the banner
+function bar(across, middle) {
+  const distance = Math.abs(across - middle);
+  return clamp(1 - distance / BAR_SIZE, 0, 1);
+}
+
+// A bar of color 1 travels across color 2. It begins and ends just outside of the banner.
+function colorSweep(x, y, time, color1, color2, across) {
+  const middle = -BAR_SIZE + time * (1 + 2 * BAR_SIZE);
+  return mixColors(color2, color1, bar(across, middle));
+}
+
+// The same bar, but it goes back and forth
+function backAndForth(x, y, time, color1, color2, across) {
+  return mixColors(color2, color1, bar(across, wave(time - 0.25)));
+}
+
+// Color 1 fills the banner from one side to the other, and then color 2 does
+function wipe(x, y, time, color1, color2, across) {
+  const softEdge = 0.15;
+  const firstHalf = (time < 0.5);
+  const progress = fraction(time * 2) * (1 + softEdge);              // where the edge is now
+  const filled = clamp((progress - across) / softEdge, 0, 1);        // 1 = the edge has passed this place
+  if (firstHalf) return mixColors(color2, color1, filled);
+  return mixColors(color1, color2, filled);
+}
+
+
+// ---------- Effects around the center ----------
 
 // A rainbow that turns around the center like a pinwheel
 function swirl(x, y, time) {
@@ -147,6 +184,7 @@ function radar(x, y, time, color1, color2) {
 // ---------- The list ----------
 // colors: how many of your colors it uses (0, 1 or 2)
 // moves: false for the effects that always look the same
+// sweeps: true if you can choose the direction
 // picture: a CSS gradient for the tile. COLOR1 and COLOR2 are replaced by your colors.
 
 const EFFECTS = [
@@ -162,8 +200,14 @@ const EFFECTS = [
     picture: 'radial-gradient(circle at 20% 50%, COLOR1 3px, transparent 5px), radial-gradient(circle at 55% 50%, COLOR2 3px, transparent 5px), radial-gradient(circle at 85% 50%, COLOR1 3px, transparent 5px), #000' },
   { name: 'Flicker', draw: flicker, colors: 2, moves: true,
     picture: 'linear-gradient(90deg, COLOR2, COLOR1 30%, COLOR2 45%, COLOR1 70%, COLOR2)' },
-  { name: 'Rainbow sweep', draw: rainbowSweep, colors: 0, moves: true,
-    picture: 'linear-gradient(120deg, red, #ff0, lime, cyan, blue, #f0f)' },
+  { name: 'Rainbow sweep', draw: rainbowSweep, colors: 0, moves: true, sweeps: true,
+    picture: 'linear-gradient(90deg, red, #ff0, lime, cyan, blue, #f0f)' },
+  { name: 'Color sweep', draw: colorSweep, colors: 2, moves: true, sweeps: true,
+    picture: 'linear-gradient(90deg, COLOR2 35%, COLOR1 60%, COLOR2 85%)' },
+  { name: 'Back and forth', draw: backAndForth, colors: 2, moves: true, sweeps: true,
+    picture: 'linear-gradient(90deg, COLOR2, COLOR1, COLOR2)' },
+  { name: 'Wipe', draw: wipe, colors: 2, moves: true, sweeps: true,
+    picture: 'linear-gradient(90deg, COLOR1 45%, COLOR2 60%)' },
   { name: 'Swirl', draw: swirl, colors: 0, moves: true,
     picture: 'conic-gradient(red, #ff0, lime, cyan, blue, #f0f, red)' },
   { name: 'Ripple', draw: ripple, colors: 2, moves: true,
@@ -178,4 +222,59 @@ const EFFECTS = [
 
 function findEffect(name) {
   return EFFECTS.find(function (effect) { return effect.name === name; }) || EFFECTS[0];
+}
+
+
+// ------------------------------------------------------------------------------------------
+// The direction of a sweep
+// ------------------------------------------------------------------------------------------
+
+// Each direction is an arrow: how far it goes to the right (x) and down (y)
+const DIRECTIONS = [
+  { name: 'right', arrow: '\u2192', x: 1, y: 0 },
+  { name: 'left', arrow: '\u2190', x: -1, y: 0 },
+  { name: 'down', arrow: '\u2193', x: 0, y: 1 },
+  { name: 'up', arrow: '\u2191', x: 0, y: -1 },
+  { name: 'down right', arrow: '\u2198', x: 0.707, y: 0.707 },       // 0.707 is the square root of 1/2, which makes
+  { name: 'up right', arrow: '\u2197', x: 0.707, y: -0.707 },        // these arrows just as long as the others
+  { name: 'down left', arrow: '\u2199', x: -0.707, y: 0.707 },
+  { name: 'up left', arrow: '\u2196', x: -0.707, y: -0.707 }
+];
+
+// How far along an arrow is this place? (In mathematics, this is called the dot product.)
+function distanceAlong(place, direction) {
+  return place.x * direction.x + place.y * direction.y;
+}
+
+// Prepares a sweep over these places: finds where it has to begin, and how far it has to go to pass all of them.
+function planSweep(places, direction) {
+  function reach(someDirection) {
+    const distances = places.map(function (place) { return distanceAlong(place, someDirection); });
+    return { first: Math.min(...distances), last: Math.max(...distances) };
+  }
+  const ends = reach(direction);
+  const width = reach(DIRECTIONS[0]);
+  const height = reach(DIRECTIONS[2]);
+  const longest = Math.max(width.last - width.first, height.last - height.first);
+
+  // Lights that are almost in line should light up together. Without a minimum length, sweeping
+  // sideways over an upright strip would turn tiny errors in the map into a random order.
+  const length = Math.max(ends.last - ends.first, longest * 0.3, 0.001);
+  const middle = (ends.first + ends.last) / 2;
+  return { direction: direction, start: middle - length / 2, length: length };
+}
+
+// 0 at the start of the sweep, 1 at the end
+function placeInSweep(place, sweep) {
+  return (distanceAlong(place, sweep.direction) - sweep.start) / sweep.length;
+}
+
+// The direction you chose. If you did not choose one yet, follow the longest side.
+function findDirection(style, places) {
+  const chosen = DIRECTIONS.find(function (direction) { return direction.name === style.direction; });
+  if (chosen) return chosen;
+  const allX = places.map(function (place) { return place.x; });
+  const allY = places.map(function (place) { return place.y; });
+  const isTall = (Math.max(...allY) - Math.min(...allY) > Math.max(...allX) - Math.min(...allX));
+  return isTall ? DIRECTIONS[2] : DIRECTIONS[0];
 }

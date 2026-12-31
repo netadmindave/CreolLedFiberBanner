@@ -32,7 +32,7 @@ function layoutChanged() {
   layout = null;
 }
 
-// The smallest rectangle around an outline: its center, and half of its width
+// The smallest rectangle around an outline: its center, and half of its longest side
 function measureOutline(outline) {
   const allX = outline.map(function (place) { return place.x; });
   const allY = outline.map(function (place) { return place.y; });
@@ -40,7 +40,7 @@ function measureOutline(outline) {
   const right = Math.max(...allX);
   const top = Math.min(...allY);
   const bottom = Math.max(...allY);
-  return { centerX: (left + right) / 2, centerY: (top + bottom) / 2, halfWidth: Math.max((right - left) / 2, 0.01) };
+  return { centerX: (left + right) / 2, centerY: (top + bottom) / 2, halfSize: Math.max((right - left) / 2, (bottom - top) / 2, 0.01) };
 }
 
 function getLayout() {
@@ -48,7 +48,7 @@ function getLayout() {
   const sceneHeight = Math.max(8, Math.round(map.shape * SCENE_WIDTH));
 
   // The whole banner, and then each area
-  const wholeBanner = { centerX: 0.5, centerY: map.shape / 2, halfWidth: 0.5 };
+  const wholeBanner = { centerX: 0.5, centerY: map.shape / 2, halfSize: Math.max(1, map.shape) / 2 };
   const areaBoxes = areas.map(function (area) { return measureOutline(area.outline); });
 
   const pixels = [];
@@ -67,13 +67,14 @@ function getLayout() {
       x: point.x,                         // on the banner
       y: point.y,
       radius: radius,
-      effectX: (point.x - box.centerX) / box.halfWidth,              // what an effect gets as x and y
-      effectY: (point.y - box.centerY) / box.halfWidth,
+      effectX: (point.x - box.centerX) / box.halfSize,              // what an effect gets as x and y
+      effectY: (point.y - box.centerY) / box.halfSize,
       samples: chooseSamples(point.x * SCENE_WIDTH, point.y * SCENE_WIDTH, radius * SCENE_WIDTH, sceneHeight)
     });
   }
 
   layout = { height: sceneHeight, pixels: pixels };
+  updateSweeps();
   sceneCanvas.width = SCENE_WIDTH;
   sceneCanvas.height = sceneHeight;
   return layout;
@@ -260,7 +261,23 @@ function colorFromEffect(pixel, style, time, movieSeconds) {
   const effectTime = fraction(time * rounds);
   const color1 = hexToRgb(style.colors[0]);
   const color2 = hexToRgb(style.colors[1]);
-  return findEffect(style.effect).draw(pixel.effectX, pixel.effectY, effectTime, color1, color2, pixel.number);
+  return findEffect(style.effect).draw(pixel.effectX, pixel.effectY, effectTime, color1, color2, pixel.across);
+}
+
+// The lights of one part of the banner. -1 = everything outside of the areas.
+function pixelsInPart(area) {
+  return layout.pixels.filter(function (pixel) { return pixel !== null && pixel.area === area; });
+}
+
+// Works out for every light how far along the sweep it is. Each part of the banner has its own sweep.
+function updateSweeps() {
+  for (let area = -1; area < areas.length; area++) {
+    const pixels = pixelsInPart(area);
+    if (pixels.length === 0) continue;
+    const style = (area === -1) ? mainStyle : areas[area].style;
+    const sweep = planSweep(pixels, findDirection(style, pixels));
+    for (const pixel of pixels) pixel.across = placeInSweep(pixel, sweep);
+  }
 }
 
 // Fills in one frame: 3 bytes (red, green, blue) for every pixel, beginning at position "start"
@@ -458,6 +475,8 @@ function updatePictureTab() {
   setVisible('effect-speed-box', showsEffect && findEffect(selectedStyle().effect).moves);
   byId('effect-speed').value = selectedStyle().speed;
   setText('effect-speed-value', selectedStyle().speed);
+  setVisible('direction-box', showsEffect && findEffect(selectedStyle().effect).sweeps === true);
+  updateDirectionButtons();
   updateEffectTiles();
   updatePictureColors(showsEffect);
   startPreview();
@@ -494,9 +513,30 @@ function updatePictureColors(showsEffect) {
 
 // ---------- Buttons ----------
 
+function updateDirectionButtons() {
+  getLayout();                            // makes sure that pixelsInPart works
+  const pixels = pixelsInPart(selectedArea);
+  const chosen = (pixels.length > 0) ? findDirection(selectedStyle(), pixels) : DIRECTIONS[0];
+  const buttons = byId('direction-buttons').children;
+  for (let i = 0; i < DIRECTIONS.length; i++) setPressed(buttons[i], DIRECTIONS[i] === chosen);
+}
+
+for (const direction of DIRECTIONS) {
+  const button = document.createElement('button');
+  button.textContent = direction.arrow;
+  button.setAttribute('aria-label', 'Sweep ' + direction.name);
+  button.onclick = function () {
+    selectedStyle().direction = direction.name;
+    styleChanged();
+  };
+  byId('direction-buttons').append(button);
+}
+
 // Call this after changing the style of the selected part
 function styleChanged() {
   saveAreas();
+  getLayout();
+  updateSweeps();
   updatePictureTab();
 }
 

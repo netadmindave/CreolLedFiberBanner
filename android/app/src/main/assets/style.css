@@ -193,6 +193,11 @@ input[type=range]::-webkit-slider-thumb {
 .mode-buttons button { flex: 1; min-height: 44px; border-radius: 12px; background: var(--card); border: 2px solid transparent; font-weight: 550; font-size: 14px; }
 .mode-buttons button[aria-pressed=true] { border-color: var(--accent); }
 
+/* The arrows for the direction of a sweep */
+.direction-buttons { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-top: 10px; }
+.direction-buttons button { min-height: 44px; border-radius: 10px; background: var(--card); border: 2px solid transparent; font-size: 20px; }
+.direction-buttons button[aria-pressed=true] { border-color: var(--accent); }
+
 /* The buttons for the parts of the banner. They wrap to the next line when there are many. */
 .area-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .area-buttons button { min-height: 42px; padding: 0 14px; border-radius: 21px; background: var(--card); border: 2px solid var(--line); font-weight: 550; font-size: 14px; }
